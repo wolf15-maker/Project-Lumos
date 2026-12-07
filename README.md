@@ -2,11 +2,11 @@
 
 Projeto experimental para Android ARM64.
 
-## Estado da versão 1.0.0
+## Versão 1.0.5 — Cache256
 
-A versão candidata está em validação. A instalação limpa, a geração de shaders em tempo de execução e a estabilidade do jogo ainda precisam ser testadas.
+A versão candidata 1.0.5 foi selecionada para encerrar o ciclo atual de desenvolvimento. O funcionamento independente do Termux foi verificado no dispositivo de teste. A estabilidade de 30 FPS em todas as áreas não está garantida.
 
-O APK e o código-fonte correspondente ainda não foram publicados neste repositório. A publicação depende da verificação das licenças e dos direitos de distribuição dos componentes incluídos.
+O APK está preparado para publicação. A disponibilização pública do binário e do código-fonte correspondente permanece pendente da verificação das licenças e dos direitos de distribuição dos componentes incluídos. A release não deve ser considerada pública enquanto estiver em rascunho.
 
 ## Arquivos do usuário
 
