@@ -1,6 +1,6 @@
 # Project Lumos — perfil Rust012 Beta (candidato)
 
-**Estado:** preparação de uma versão candidata; APK ainda não publicado. A integração será validada em Android ARM64 antes da abertura do teste público.
+**Estado:** candidata compilada e assinada; inicialização do perfil interno confirmada em um aparelho Android ARM64 do desenvolvedor. APK ainda não publicado. Teste prolongado e verificação da distribuição pendentes.
 
 ## Perfil proposto
 
@@ -18,11 +18,16 @@ Os valores abaixo correspondem ao perfil de configuração selecionado para test
 
 A candidata mantém a política Rust007/008, respeita configurações explícitas do usuário, não integra as alterações experimentais Rust009/010 e pretende conservar o motor, o driver e os recursos do APK de referência. O orçamento de limpeza de texturas fica fixo em 4 ms neste perfil; esse parâmetro não é adaptado pela política Rust007 enquanto estiver definido. A reserva de 2048 MiB não foi selecionada.
 
+## Validação inicial
+
+O registro da inicialização confirmou os sete parâmetros com `default_instalado`, a ABI da política Rust007 e a inicialização do módulo Rust008. O motor reportou 30,0 FPS em uma amostra após a partida. Isso não comprova estabilidade prolongada nem ganhos de desempenho em outros dispositivos.
+
 ## Antes de abrir o teste
 
-- [ ] Compilar e verificar a assinatura do candidato.
-- [ ] Confirmar a aplicação dos valores sem configuração manual, a inicialização e a preservação dos dados.
-- [ ] Testar desempenho e estabilidade em Android ARM64.
+- [x] Compilar e verificar a assinatura do candidato (relatório local de geração aprovado).
+- [x] Confirmar a aplicação automática dos sete valores sem configuração manual e a inicialização das políticas Rust007/008 no motor.
+- [ ] Confirmar a preservação dos dados, driver e estabilidade em uma sessão prolongada de jogo.
+- [ ] Testar desempenho e estabilidade em outros aparelhos Android ARM64.
 - [ ] Confirmar os direitos de redistribuição de todos os componentes e fornecer os avisos e código-fonte correspondente exigidos pelas licenças.
 - [ ] Excluir dados pessoais, chaves privadas e conteúdo proprietário sem autorização da distribuição.
 
