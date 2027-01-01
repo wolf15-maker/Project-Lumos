@@ -1,0 +1,53 @@
+name: Rust013 Android policy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'experiments/rust013/integrated/**'
+      - '.github/workflows/rust013-policy.yml'
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: experiments/rust013/integrated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rust stable and Android target
+        run: rustup toolchain install stable --profile minimal --target aarch64-linux-android
+      - name: Test policy on host
+        run: cargo +stable test --locked --offline
+      - name: Select Android NDK
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/28.2.13676358"
+          if [ ! -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang" ]; then
+            sdkmanager --install "ndk;28.2.13676358"
+          fi
+          test -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang" >> "$GITHUB_ENV"
+      - name: Build original Android ARM64 policy
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 -C link-arg=-Wl,-soname,liblumos007_policy.so"
+        run: cargo +stable build --release --locked --offline --target aarch64-linux-android
+      - name: Verify ELF, ABI exports and alignment
+        run: |
+          lib=target/aarch64-linux-android/release/liblumos007_policy.so
+          python3 check_elf.py "$lib"
+          sha256sum "$lib" | tee SHA256SUMS.txt
+          rustc +stable -vV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rust013-policy-Android-arm64
+          path: |
+            experiments/rust013/integrated/target/aarch64-linux-android/release/liblumos007_policy.so
+            experiments/rust013/integrated/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
