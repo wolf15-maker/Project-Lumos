@@ -1,0 +1,22 @@
+# Distribuição pública — reconstrução independente
+
+Estado em 31/12/2026: preparação; nenhum APK público foi produzido nesta etapa.
+
+A candidata Rust013 local (29 testes aprovados) permanece a referência de desempenho. O [crate Rust integrado](../experiments/rust013/integrated/) está disponível neste repositório. Não se pretende redistribuir o APK existente nem reutilizar binários de procedência incompleta.
+
+## Fonte-base proposta
+- Projeto de compatibilidade genérico: [Banana Native](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative), sucessor do endereço indicado nos avisos de licença da árvore recuperada.
+- Referência inicial para avaliar uma reconstrução: [tag v0.3.54](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/releases/tag/v0.3.54), release estável de 28/11/2026 (commit abreviado exibido: `41b24b42ee`). Não é uma identificação da fonte exata do APK Lumos atual. A escolha definitiva dependerá da compatibilidade e da auditoria de fontes.
+- A documentação do projeto-base declara o aplicativo Android combinado GPL-3.0-or-later, com componentes MIT e outras licenças. Conservar créditos e avisos; registrar as revisões e disponibilizar as fontes correspondentes efetivamente utilizadas.
+
+## Pré-requisitos de compilação
+A árvore parcial recuperada tem arquivos CMake do host e launcher, código Java e avisos. Faltam, nela, arquivos de configuração e wrapper Gradle, além da comprovação da etapa de empacotamento nativo. Não é base suficiente para uma compilação pública reproduzível.
+
+1. Obter o código oficialmente disponibilizado, registrar commit completo e inventário, sem jogos, arquivos pessoais e segredos.
+2. Selecionar exclusivamente fontes e dependências cuja redistribuição esteja autorizada, incluindo avisos de licença. Não reutilizar dados gráficos de jogos, shaders extraídos, firmware, chaves ou bibliotecas antigas de origem não comprovada.
+3. Configurar um ambiente Android SDK/NDK compatível com a revisão selecionada; construir a base limpa e revisar todos os artefatos gerados.
+4. Integrar o módulo Rust original preservando sua ABI onde for compatível; validar os 29 testes de política, a integração do host e a inicialização.
+5. Validar assinatura, conteúdo e proveniência de cada artefato; testar num aplicativo separado sem alterar o APK de referência. Comparar rendimento e estabilidade antes de declarar equivalência.
+6. Somente depois desses controles publicar instalador e fontes correspondentes, sem dados de jogos; manter um fluxo de atualização assinado e verificável.
+
+**Sem APK público por enquanto.** O código Rust013 é público; a reconstrução e a compatibilidade ainda não foram comprovadas.
