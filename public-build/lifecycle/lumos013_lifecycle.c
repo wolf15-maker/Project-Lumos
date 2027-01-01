@@ -58,6 +58,14 @@ int lumos013_prune_budget(int configured) {
     return budget_at(configured, now_ms(), word, nxhost_paused());
 }
 
+static uint64_t clamp_defer(uint64_t word, uint64_t now, uint64_t *start) {
+    if (!(word & 8u) || !now) { *start = 0; return word; }
+    if (!*start) *start = now;
+    if (now < *start || now - *start >= 6000) return word & ~UINT64_C(8);
+    uint64_t limit = *start + 6000;
+    if ((word >> 4) > limit) return (limit << 4) | (word & 15u);
+    return word;
+}
 static int defer_at(uint64_t word, uint64_t now, int paused) {
     return now && !paused && (word & 8u) && now < (word >> 4);
 }
@@ -106,6 +114,7 @@ static uint64_t sample(uint64_t previous, uint64_t current, int paused,
 static void *loop(void *unused) {
     (void)unused;
     uint64_t previous = atomic_load_explicit(&frames, memory_order_relaxed);
+    uint64_t defer_start = 0;
     int last = -1, last_defer = -1;
     while (atomic_load_explicit(&running, memory_order_acquire)) {
         struct timespec delay = {1, 0};
@@ -115,7 +124,9 @@ static void *loop(void *unused) {
         int paused = nxhost_paused();
         float fps[3] = {0};
         float ms = !paused && current > previous && nxhost_fps(fps, 3) ? fps[2] : 0;
-        uint64_t word = sample(previous, current, paused, ms, available_mib(), now_ms());
+        uint32_t memory = available_mib();
+        uint64_t now = now_ms();
+        uint64_t word = clamp_defer(sample(previous, current, paused, ms, memory, now), now, &defer_start);
         previous = current;
         atomic_store_explicit(&advice, word, memory_order_release);
         int state = word ? (int)(word & 7u)-1 : -1;
@@ -193,6 +204,12 @@ int main(void) {
     assert(!defer_at(d, 1001, 1));
     assert(!defer_at(pack(1000, 4, 1), 1001, 0));
     assert(budget_at(-1, 1001, d, 0) == 4);
+    uint64_t start = 0;
+    assert(clamp_defer(d, 1000, &start) == d && start == 1000);
+    uint64_t late = clamp_defer(pack(6500, 4, 0), 6500, &start);
+    assert((late >> 4) == 7000 && !defer_at(late, 7000, 0));
+    assert(!(clamp_defer(pack(7000, 4, 0), 7000, &start) & 8u));
+    assert(!clamp_defer(0, 7500, &start) && !start);
     unsetenv("LUMOS013_GENERIC");
     assert(!lumos013_host_start());
     lumos013_host_stop();
