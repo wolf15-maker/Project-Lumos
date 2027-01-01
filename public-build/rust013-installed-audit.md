@@ -29,3 +29,9 @@ No checkpoint de fontes recuperado, `dm/peanuts/profile/gen_runtime_profile.py` 
 - O APK de diagnóstico/Host Preview compilado separadamente não é a candidata instalada e não pode ser anunciado como seu equivalente funcional.
 
 Este registro publica apenas metadados de auditoria e não contém o APK, código ou recursos de jogos, chaves, saves, caches ou credenciais. Nenhuma mudança foi aplicada ao dispositivo.
+
+## Inspeção direta do APK fornecido — 2027-01-01
+
+A cópia entregue pelo desenvolvedor foi lida diretamente. SHA-256 integral: igual ao APK instalado registrado acima. ZIP válido, sem entradas duplicadas, 465 arquivos de primeiro nível e três arquivos ZIP internos. Comparação de SHA-256 por entrada com a auditoria Beta confirmou exatamente uma diferença, `lib/arm64-v8a/liblumos007_policy.so`. A biblioteca do motor permanece idêntica. Não foram encontradas extensões de ROM ou de áudio de jogo nos arquivos inspecionados. As imagens de interface examinadas são ilustrações com a marca do projeto; não foi identificada uma captura de tela de jogo nelas, mas a autoria não foi certificada.
+
+O `assets/pack/tools.zip` contém tabelas e scripts específicos de títulos: mapas e identificadores de shaders, fatos de tradução, manifestos e patches. Os cabeçalhos das próprias tabelas atribuem parte dos dados a extrações de material dos jogos. Há também um patch com aviso CC BY-NC 4.0 e dados de alteração de arquivos de jogo. Isso é diferente de incluir ROMs completas, mas requer atenção às condições de distribuição. O aviso de licença GPL-3.0-or-later do host e tradutor está efetivamente dentro do APK. O código-fonte correspondente ao binário modificado ainda não está identificado integralmente. O APK recebido não foi publicado, alterado, reempacotado ou enviado a terceiros.
