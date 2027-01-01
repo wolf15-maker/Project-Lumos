@@ -30,6 +30,7 @@ jobs:
           git -C "$SRC" sparse-checkout set --no-cone --stdin < "$R/source-paths.txt"
           git -C "$SRC" checkout --detach HEAD
           python3 public-build/export_generic_source.py verify "$SRC" "$R/source-manifest.json"
+          grep -nE 'GENERIC|generic|PROFILE_DIR|profile_rt|nxhost_add|GAME is not set|NX_GAMES|add_library\(nxhost' "$SRC/android/host/CMakeLists.txt" | tee "$R/generic-build-options.txt" || true
           grep -Eq 'option\([[:space:]]*NX_GENERIC_HOST' "$SRC/android/host/CMakeLists.txt" || { echo "Generic host not supported by this revision; stopping without game profiles"; exit 2; }
           echo "LUMOS_GENERIC_PREFLIGHT_PASS"
       - name: Setup Android SDK command-line tools
