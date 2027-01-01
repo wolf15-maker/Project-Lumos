@@ -20,3 +20,7 @@ A árvore parcial recuperada tem arquivos CMake do host e launcher, código Java
 6. Somente depois desses controles publicar instalador e fontes correspondentes, sem dados de jogos; manter um fluxo de atualização assinado e verificável.
 
 **Sem APK público por enquanto.** O código Rust013 é público; a reconstrução e a compatibilidade ainda não foram comprovadas.
+
+## Validação automatizada da política
+
+A [execução CI #2](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53076742411) concluiu: 29 testes aprovados, compilação de `liblumos007_policy.so` para Android ARM64 com NDK r28c, validação ELF/ABI/alinhamento de 16 KiB e artefato enviado. SHA-256 **da biblioteca**: `2de8ce1dd031785dfb454ed919911fbc8399fc0caa560ee27c40c1c5720d666b`. A compilação de CI ainda não foi testada no aparelho e não gera um APK; o artefato tem retenção de 14 dias. O motor e o instalador funcional continuam pendentes.
