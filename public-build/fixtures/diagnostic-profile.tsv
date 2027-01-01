@@ -1,0 +1,11 @@
+# Original synthetic fixture; no real title, program, build, or shader. Compile only.
+title_id	0000000000000000
+program_id	0000000000000000
+name	Lumos CI Fixture - compile only
+modules	main
+romfs_marker	LUMOS_CI_NO_GAME_DATA
+mem_reserve	0x10000000
+mem_alias	0x02000000
+mem_stack	0x00100000
+app_pool	0x02000000
+build	0	0.0.0	main=00000000000000000000000000000000
