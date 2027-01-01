@@ -1,0 +1,74 @@
+name: Generic Android host - source preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public-build/export_generic_source.py'
+      - '.github/workflows/generic-host-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  generic-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare report directory
+        run: mkdir -p "$RUNNER_TEMP/lumos-host-report"
+      - name: Fetch pinned public source tree, without game data
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          R="$RUNNER_TEMP/lumos-host-report"
+          git clone --depth 1 --single-branch --branch v0.3.54 --filter=blob:none --no-checkout https://git.eden-emu.dev/Wick3dPhant0m/BananaNative.git "$SRC"
+          test "$(git -C "$SRC" rev-parse HEAD)" = 41b24b42ee94b833e90d25be37cd73d75e5926d5
+          python3 public-build/export_generic_source.py plan "$SRC" "$R/source-paths.txt"
+          git -C "$SRC" sparse-checkout set --no-cone --stdin < "$R/source-paths.txt"
+          git -C "$SRC" checkout --detach HEAD
+          python3 public-build/export_generic_source.py verify "$SRC" "$R/source-manifest.json"
+          grep -Eq 'option\([[:space:]]*NX_GENERIC_HOST' "$SRC/android/host/CMakeLists.txt" || { echo "Generic host not supported by this revision; stopping without game profiles"; exit 2; }
+          echo "LUMOS_GENERIC_PREFLIGHT_PASS"
+      - name: Setup Android SDK command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'ndk;28.2.13676358'
+      - name: Configure and compile the generic host only
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          B="$RUNNER_TEMP/lumos-host-build"
+          R="$RUNNER_TEMP/lumos-host-report"
+          NDK="$ANDROID_HOME/ndk/28.2.13676358"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          cmake --version
+          ninja --version
+          cmake -S "$SRC/android/host" -B "$B" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=33 \
+            -DCMAKE_BUILD_TYPE=Release -DANDROID_STL=c++_shared \
+            -DNX_GENERIC_HOST=ON -DNX_LSFG=OFF \
+            "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+            2>&1 | tee "$R/configure.log"
+          grep -qx 'NX_GENERIC_HOST:BOOL=ON' "$B/CMakeCache.txt"
+          cmake --build "$B" --target nxhost --parallel 4 2>&1 | tee "$R/build.log"
+          LIB="$B/libnxhost.so"
+          test -s "$LIB"
+          readelf -h "$LIB" | tee "$R/elf.txt"
+          grep -Eq 'Machine:[[:space:]]*AArch64' "$R/elf.txt"
+          readelf -lW "$LIB" >> "$R/elf.txt"
+          readelf -dW "$LIB" >> "$R/elf.txt"
+          sha256sum "$LIB" | tee "$R/host-sha256.txt"
+          echo "LUMOS_GENERIC_HOST_BUILD_PASS (not an APK, not device-tested, no host binary published)"
+      - name: Upload source provenance and build report only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Generic-host-preflight-report
+          path: ${{ runner.temp }}/lumos-host-report/
+          if-no-files-found: warn
+          retention-days: 14
