@@ -22,3 +22,9 @@ Próxima validação: confirmar a recomendação primeiro em modo observação, 
 O usuário executou os sete testes unitários de `pressure013.rs` no Termux: **7 aprovados, 0 falhas**. Ainda não há teste de desempenho com a recomendação aplicada.
 
 O [observador](observer013.rs) lê a contagem de faltas maiores do processo selecionado e a memória disponível pelo ADB, a aproximadamente 1 Hz. Não altera o aplicativo nem aplica recomendações. O Android pode negar a leitura de `/proc/<pid>/stat`; nesse caso deve parar, sem root ou tentativa de contornar controles. Não mede FPS nem detecta pausa automaticamente: a sessão deve manter o aplicativo sob teste em primeiro plano. O observador tem dois testes adicionais de parsing, ainda não executados no Android.
+
+## Observação e variante limitada
+
+O relatório recebido contém 151 amostras ao longo de 178,156 s, sem intervalos fora dos limites, mas falta o marcador de conclusão; portanto não é um PASS completo. A regra original recomendou adiar em 90 amostras (aproximadamente 109,5 s entre observações). Isso é demasiado prolongado para um primeiro teste. A partir dos mesmos estados de recomendação, uma simulação offline com janelas de até seis segundos e cooldown de 24 segundos gerou 21 amostras de adiamento (aproximadamente 26,1 s entre observações). A amostragem em torno de 1 Hz faz os intervalos observados ultrapassarem a janela nominal; a futura integração precisa verificar o prazo antes de admitir cada tarefa. Não representa ganho de FPS.
+
+`bounded013.rs` mantém o detector original e limita seu efeito; `replay013.rs` permite reproduzir a comparação no relatório local. Os novos testes Rust ainda precisam ser compilados e executados. Nenhuma configuração foi aplicada e a Beta não foi alterada. Não publicar logs privados.
