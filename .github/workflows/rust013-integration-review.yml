@@ -1,0 +1,26 @@
+name: Rust013 - revisão dos pontos de integração
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/rust013-integration-review.yml']
+permissions:
+  contents: read
+jobs:
+  hooks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read pinned generic lifecycle and admission points
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/upstream"
+          git clone --depth 1 --single-branch --branch r0.4.0-preview --filter=blob:none --no-checkout https://git.eden-emu.dev/Wick3dPhant0m/BananaNative.git "$SRC"
+          test "$(git -C "$SRC" rev-parse HEAD)" = 3b3805f29b14a73b9a6439ebe146bc70f9886d0b
+          for f in android/app/src/main/cpp/nxlaunch.c android/app/src/main/cpp/CMakeLists.txt dm/gfx/vk_android/vka_ctl.c dm/gfx/vk_android/vka_pso.c dm/gfx/vk_android/vka_tex.c dm/gfx/vk_android/vka.h; do
+            echo "=== $f ==="
+            git -C "$SRC" show "HEAD:$f" | grep -n -C 9 -E 'int rc = nxhost_main|if \(nxhost_env_changed\)|add_library\(nxlaunch|target_link_libraries\(nxlaunch|DM_VK_PSO_PREFETCH|DM_VK_PRUNE_MS|void vka_ctl_sub\(|void vka_ctl_frame\(|double vka_env_slow\(' || true
+          done
+          echo "=== FPS implementation candidates ==="
+          git -C "$SRC" ls-tree -r --name-only HEAD | grep -E '^dm/(host|gfx)/.*(fps|present|input_android)\.(c|h)$'
