@@ -24,3 +24,11 @@ jobs:
           done
           echo "=== FPS implementation candidates ==="
           git -C "$SRC" ls-tree -r --name-only HEAD | grep -E '^dm/(host|gfx)/.*(fps|present|input_android)\.(c|h)$'
+          echo "=== speculative pipeline admission ==="
+          git -C "$SRC" ls-tree -r --name-only HEAD | grep -E '^dm/gfx/vk_android/[^/]+\.(c|h)$' | while read -r f; do
+            git -C "$SRC" show "HEAD:$f" | grep -nEi 'DM_VK_.*(PREFETCH|PREWARM)|speculat|prefetch' | sed "s|^|$f:|" || true
+          done
+          echo "=== FPS validity ==="
+          git -C "$SRC" show HEAD:dm/gfx/vk_android/vka_fps.c | grep -n -C 14 'nxhost_fps'
+          echo "=== host native options ==="
+          git -C "$SRC" show HEAD:android/host/CMakeLists.txt | grep -nE 'add_library\(nxhost|target_link_libraries\(nxhost|target_sources\(nxhost|target_include_directories\(nxhost|fvisibility'
