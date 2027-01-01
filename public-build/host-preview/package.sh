@@ -85,7 +85,7 @@ for f in LICENSE-APACHE LICENSE-MIT COPYRIGHT; do
 done
 printf 'Project Lumos build revision: %s\n' "${GITHUB_SHA:?}" >> "$W/stage/assets/legal/BUILD-SOURCE.txt"
 
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$JAR" -d "$W/classes" "$HERE/Native.java" "$HERE/MainActivity.java"
+javac -encoding UTF-8 --release 8 -classpath "$JAR" -d "$W/classes" "$HERE/Native.java" "$HERE/MainActivity.java"
 mapfile -d '' classes < <(find "$W/classes" -type f -name '*.class' -print0)
 "$BT/d8" --lib "$JAR" --min-api 33 --output "$W/dex" "${classes[@]}"
 cp "$W/dex/classes.dex" "$W/stage/classes.dex"
