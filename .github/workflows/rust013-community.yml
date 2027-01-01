@@ -1,0 +1,240 @@
+name: Rust013 Community - build and public prerelease
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public-build/community/**'
+      - '.github/workflows/rust013-community.yml'
+permissions:
+  contents: read
+jobs:
+  generic-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare report directory
+        run: mkdir -p "$RUNNER_TEMP/lumos-host-report"
+      - name: Fetch pinned public source tree, without game data
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          R="$RUNNER_TEMP/lumos-host-report"
+          for attempt in 1 2 3; do
+            if git clone --depth 1 --single-branch --branch r0.4.0-preview --filter=blob:none --no-checkout https://git.eden-emu.dev/Wick3dPhant0m/BananaNative.git "$SRC"; then break; fi
+            rm -rf "$SRC"
+            test "$attempt" != 3
+            sleep 5
+          done
+          test "$(git -C "$SRC" rev-parse HEAD)" = 3b3805f29b14a73b9a6439ebe146bc70f9886d0b
+          python3 public-build/export_generic_source_preview.py plan "$SRC" "$R/source-paths.txt"
+          git -C "$SRC" sparse-checkout set --no-cone --stdin < "$R/source-paths.txt"
+          git -C "$SRC" checkout --detach HEAD
+          python3 public-build/export_generic_source_preview.py verify "$SRC" "$R/source-manifest.json"
+          grep -nE 'GENERIC|generic|PROFILE_DIR|profile_rt|nxhost_add|GAME is not set|NX_GAMES|add_library\(nxhost' "$SRC/android/host/CMakeLists.txt" | tee "$R/generic-build-options.txt" || true
+          # The upstream shared runtime requires a catalog. Only our original test fixture is allowed.
+          grep -Fq 'catalog.py' "$SRC/android/host/CMakeLists.txt"
+          grep -Fq 'NX_GAMES' "$SRC/android/host/CMakeLists.txt"
+          FIXTURE="$SRC/dm/games/0000000000000000/game.tsv"
+          test ! -e "$FIXTURE"
+          install -D -m 0644 "$GITHUB_WORKSPACE/public-build/fixtures/diagnostic-profile.tsv" "$FIXTURE"
+          sha256sum "$FIXTURE" | tee "$R/synthetic-fixture-sha256.txt"
+          python3 "$SRC/dm/games/game.py" header 0000000000000000 "$RUNNER_TEMP/lumos-fixture-header.h"
+          echo 'LUMOS_SYNTHETIC_HEADER_PASS (compile only)'
+          NDK_REV=$(git -C "$SRC" show HEAD:android/app/build.gradle | python3 -c 'import re,sys; s=sys.stdin.read(); m=re.search(r"\bndkVersion\s*[= ]*\s*[\x27\x22]([0-9]+\.[0-9]+\.[0-9]+)[\x27\x22]",s); assert m, "NDK version not recognized"; print(m.group(1))')
+          echo "ndk=$NDK_REV" >> "$GITHUB_OUTPUT"
+          echo "LUMOS_GENERIC_PREFLIGHT_PASS NDK=$NDK_REV"
+      - name: Setup Android SDK command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'ndk;${{ steps.source.outputs.ndk }}'
+      - name: Prepare verified public TLS and HTTP2 build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          R="$RUNNER_TEMP/lumos-host-report"
+          A="$RUNNER_TEMP/lumos-online-archives"
+          mkdir -p "$SRC/scripts" "$A"
+          git -C "$SRC" show HEAD:scripts/fetch_online_deps.py > "$SRC/scripts/fetch_online_deps.py"
+          printf '%s  %s\n' d69a6287fc5cbe0e6815f82ec5c7cf8e6831e092c497a62363a17878dfe31990 "$SRC/scripts/fetch_online_deps.py" | sha256sum -c -
+          sha256sum "$SRC/scripts/fetch_online_deps.py" > "$R/online-fetch-source-sha256.txt"
+          curl --fail --location --proto '=https' --retry 2 --max-time 180 -o "$A/mbedtls-4.3.0.tar.bz2" https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.3.0/mbedtls-4.3.0.tar.bz2
+          curl --fail --location --proto '=https' --retry 2 --max-time 180 -o "$A/nghttp2-1.71.0.tar.gz" https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.gz
+          (
+            cd "$A"
+            printf '%s\n' '1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18  mbedtls-4.3.0.tar.bz2' '0cdd35ecec77919b4b7b245f87fe8d2216e3d62da854eb0838c594ff058042fc  nghttp2-1.71.0.tar.gz' | sha256sum -c -
+            sha256sum mbedtls-4.3.0.tar.bz2 nghttp2-1.71.0.tar.gz > "$R/online-dependencies-sha256.txt"
+          )
+          python3 "$SRC/scripts/fetch_online_deps.py" --archives "$A"
+          P="$(python3 "$SRC/scripts/fetch_online_deps.py" --path)"
+          test -f "$P/mbedtls/LICENSE"
+          test -f "$P/mbedtls/tf-psa-crypto/LICENSE"
+          test -f "$P/nghttp2/COPYING"
+          echo 'LUMOS_ONLINE_DEPENDENCIES_PASS (official source releases; SHA-256 verified)'
+      - name: Apply lifecycle and compile Rust with no environment or affinity side effects
+        env:
+          NDK_REV: ${{ steps.source.outputs.ndk }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/lumos-host-report"
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          O="$GITHUB_WORKSPACE/public-build/lifecycle"
+          C="$RUNNER_TEMP/lumos-lifecycle-crate"
+          L="$SRC/android/app/src/main/cpp"
+          mkdir -p "$L"
+          for f in nxlaunch.c jni_strs.h launch_log.h; do
+            if git -C "$SRC" cat-file -e "HEAD:android/app/src/main/cpp/$f" 2>/dev/null; then
+              git -C "$SRC" show "HEAD:android/app/src/main/cpp/$f" > "$L/$f"
+            fi
+          done
+          test -s "$L/nxlaunch.c"
+          cp -a "$GITHUB_WORKSPACE/experiments/rust013/integrated" "$C"
+          python3 "$O/apply.py" "$SRC" "$C" "$O"
+          python3 "$GITHUB_WORKSPACE/public-build/host-preview/apply_preview.py" "$SRC"
+          cc -std=c11 -Wall -Wextra -Werror -pthread -DLUMOS013_TEST "$SRC/dm/gfx/vk_android/lumos013_lifecycle.c" -o "$RUNNER_TEMP/lifecycle-tests"
+          "$RUNNER_TEMP/lifecycle-tests" | tee "$R/lifecycle-tests.txt"
+          rustup toolchain install 1.101.0 --profile minimal --target aarch64-linux-android
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/lumos-lifecycle-target"
+          cargo +1.101.0 test --locked --manifest-path "$C/Cargo.toml" 2>&1 | tee "$R/rust-tests.txt"
+          BIN="$ANDROID_HOME/ndk/$NDK_REV/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android33-clang"
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 -C link-arg=-Wl,-soname,liblumos007_policy.so"
+          cargo +1.101.0 build --locked --release --target aarch64-linux-android --manifest-path "$C/Cargo.toml"
+          P="$CARGO_TARGET_DIR/aarch64-linux-android/release/liblumos007_policy.so"
+          test -s "$P"
+          "$BIN/llvm-nm" -D --defined-only "$P" | grep -E 'lumos013_decision_(abi|step)' | tee "$R/rust-decision-exports.txt"
+          echo "LUMOS013_POLICY_LIB=$P" >> "$GITHUB_ENV"
+      - name: Compile integrated host with synthetic catalog only
+        env:
+          NDK_REV: ${{ steps.source.outputs.ndk }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          B="$RUNNER_TEMP/lumos-host-build"
+          R="$RUNNER_TEMP/lumos-host-report"
+          NDK="$ANDROID_HOME/ndk/$NDK_REV"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          cmake --version
+          ninja --version
+          cmake -S "$SRC/android/host" -B "$B" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=33 \
+            -DCMAKE_BUILD_TYPE=Release -DANDROID_STL=c++_shared \
+            -DNX_GAMES=0000000000000000 -DNX_LSFG=OFF \
+            "-DLUMOS013_POLICY_LIB=$LUMOS013_POLICY_LIB" \
+            "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+            2>&1 | tee "$R/configure.log"
+          grep -Eq '^NX_GAMES:[^=]+=0000000000000000$' "$B/CMakeCache.txt"
+          cmake --build "$B" --target nxhost --parallel 4 2>&1 | tee "$R/build.log"
+          LIB="$B/libnxhost.so"
+          test -s "$LIB"
+          readelf -h "$LIB" | tee "$R/elf.txt"
+          grep -Eq 'Machine:[[:space:]]*AArch64' "$R/elf.txt"
+          readelf -lW "$LIB" >> "$R/elf.txt"
+          readelf -dW "$LIB" >> "$R/elf.txt"
+          sha256sum "$LIB" | tee "$R/host-sha256.txt"
+          echo "LUMOS013_INTEGRATED_HOST_BUILD_PASS (synthetic catalog, no game)"
+      - name: Link actual JNI launcher to integrated ARM64 host
+        env:
+          NDK_REV: ${{ steps.source.outputs.ndk }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/lumos-host-report"
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          B="$RUNNER_TEMP/lumos-host-build"
+          BIN="$ANDROID_HOME/ndk/$NDK_REV/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          L="$SRC/android/app/src/main/cpp"
+          "$BIN/aarch64-linux-android33-clang" -std=gnu11 -O2 -fPIC -shared -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
+            -I"$SRC/dm/host/android" -I"$SRC/dm/gfx/vk_android" "$L/nxlaunch.c" \
+            -L"$B" -L"$(dirname "$LUMOS013_POLICY_LIB")" -Wl,-rpath-link,"$(dirname "$LUMOS013_POLICY_LIB")" \
+            -lnxhost -landroid -llog -ldl -o "$B/libnxlaunch.so"
+          for f in "$B/libnxhost.so" "$B/libnxlaunch.so" "$LUMOS013_POLICY_LIB"; do
+            readelf -h "$f"
+            readelf -dW "$f"
+            readelf -lW "$f"
+          done > "$R/lifecycle-elf.txt"
+          "$BIN/llvm-nm" -D --defined-only "$B/libnxhost.so" | grep -E 'lumos013_host_(start|stop)' | tee "$R/lifecycle-host-exports.txt"
+          "$BIN/llvm-nm" -D "$B/libnxlaunch.so" | grep -E ' U lumos013_host_(start|stop)' | tee "$R/lifecycle-launcher-imports.txt"
+          "$BIN/llvm-nm" -D "$B/libnxhost.so" | grep -E ' U lumos013_decision_(abi|step)' | tee "$R/lifecycle-host-imports.txt"
+          readelf -dW "$B/libnxhost.so" | grep -F '[liblumos007_policy.so]'
+          readelf -dW "$B/libnxlaunch.so" | grep -F '[libnxhost.so]'
+          python3 - "$B/libnxhost.so" "$B/libnxlaunch.so" "$LUMOS013_POLICY_LIB" <<'PY'
+          import subprocess, sys
+          for p in sys.argv[1:]:
+              h = subprocess.check_output(["readelf", "-h", p], text=True)
+              assert "AArch64" in h, p
+              l = subprocess.check_output(["readelf", "-lW", p], text=True)
+              a = [int(x.split()[-1], 16) for x in l.splitlines() if x.strip().startswith("LOAD ")]
+              assert a and all(x >= 16384 for x in a), (p, a)
+          print("LUMOS013_LIFECYCLE_ELF_PASS")
+          PY
+          sha256sum "$B/libnxhost.so" "$B/libnxlaunch.so" "$LUMOS013_POLICY_LIB" > "$R/integrated-library-sha256.txt"
+          "$BIN/llvm-nm" -D --defined-only "$B/libnxlaunch.so" | grep -E 'Java_dev_nxnative_android_Native_(selftest|hostSnapshot)$'
+          "$BIN/llvm-nm" -D --defined-only "$B/libnxhost.so" | grep -E 'lumos013_host_snapshot|nxhost_vk_selftest'
+          echo "LUMOS013_LAUNCHER_LINK_PASS (real lifecycle linked; compile only, no gameplay claim)"
+      - name: Install Android packaging tools
+        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Check generic launcher ABI and build Community APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          B="$RUNNER_TEMP/lumos-host-build/libnxlaunch.so"
+          for method in start setSurface lifecycle fps deviceAdded key axes hasSelftest selftestEnv openLog selftest hostSnapshot; do
+            readelf --dyn-syms --wide "$B" | grep -F "Java_dev_nxnative_android_Native_${method}" | grep -E "Java_dev_nxnative_android_Native_${method}$"
+          done
+          bash public-build/community/package.sh
+      - name: Bundle corresponding public source
+        run: |
+          rustup component add rust-src --toolchain 1.101.0
+          python3 public-build/community/source_bundle.py
+          cd "$RUNNER_TEMP/lumos-community-output"
+          sha256sum -c SHA256SUMS
+      - name: Upload verified Community package and corresponding source
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Lumos-Rust013-Community
+          path: ${{ runner.temp }}/lumos-community-output/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rust013-community-build-report
+          path: ${{ runner.temp }}/lumos-host-report/
+          if-no-files-found: warn
+          retention-days: 14
+  public-release:
+    needs: generic-host
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Project-Lumos-Rust013-Community
+          path: release
+      - name: Verify assets and publish experimental release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS
+          test -s Project-Lumos-Rust013-Community-ARM64.apk
+          test -s Project-Lumos-Rust013-Community-source.tar.gz
+          tag="rust013-community-v0.1-${GITHUB_SHA:0:7}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Project Lumos Rust013 Community (experimental)" --notes-file LEIA-ME.txt \
+            Project-Lumos-Rust013-Community-ARM64.apk Project-Lumos-Rust013-Community-source.tar.gz SHA256SUMS
