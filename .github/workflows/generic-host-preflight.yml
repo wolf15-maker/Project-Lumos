@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'public-build/export_generic_source.py'
+      - 'public-build/export_generic_source_preview.py'
       - '.github/workflows/generic-host-preflight.yml'
 permissions:
   contents: read
@@ -19,32 +19,37 @@ jobs:
       - name: Prepare report directory
         run: mkdir -p "$RUNNER_TEMP/lumos-host-report"
       - name: Fetch pinned public source tree, without game data
+        id: source
         shell: bash
         run: |
           set -euo pipefail
           SRC="$RUNNER_TEMP/lumos-upstream"
           R="$RUNNER_TEMP/lumos-host-report"
-          git clone --depth 1 --single-branch --branch v0.3.54 --filter=blob:none --no-checkout https://git.eden-emu.dev/Wick3dPhant0m/BananaNative.git "$SRC"
-          test "$(git -C "$SRC" rev-parse HEAD)" = 41b24b42ee94b833e90d25be37cd73d75e5926d5
-          python3 public-build/export_generic_source.py plan "$SRC" "$R/source-paths.txt"
+          git clone --depth 1 --single-branch --branch r0.4.0-preview --filter=blob:none --no-checkout https://git.eden-emu.dev/Wick3dPhant0m/BananaNative.git "$SRC"
+          test "$(git -C "$SRC" rev-parse HEAD)" = 3b3805f29b14a73b9a6439ebe146bc70f9886d0b
+          python3 public-build/export_generic_source_preview.py plan "$SRC" "$R/source-paths.txt"
           git -C "$SRC" sparse-checkout set --no-cone --stdin < "$R/source-paths.txt"
           git -C "$SRC" checkout --detach HEAD
-          python3 public-build/export_generic_source.py verify "$SRC" "$R/source-manifest.json"
+          python3 public-build/export_generic_source_preview.py verify "$SRC" "$R/source-manifest.json"
           grep -nE 'GENERIC|generic|PROFILE_DIR|profile_rt|nxhost_add|GAME is not set|NX_GAMES|add_library\(nxhost' "$SRC/android/host/CMakeLists.txt" | tee "$R/generic-build-options.txt" || true
           grep -Eq 'option\([[:space:]]*NX_GENERIC_HOST' "$SRC/android/host/CMakeLists.txt" || { echo "Generic host not supported by this revision; stopping without game profiles"; exit 2; }
-          echo "LUMOS_GENERIC_PREFLIGHT_PASS"
+          NDK_REV=$(git -C "$SRC" show HEAD:android/app/build.gradle | python3 -c 'import re,sys; s=sys.stdin.read(); m=re.search(r"\bndkVersion\s*[= ]*\s*[\x27\x22]([0-9]+\.[0-9]+\.[0-9]+)[\x27\x22]",s); assert m, "NDK version not recognized"; print(m.group(1))')
+          echo "ndk=$NDK_REV" >> "$GITHUB_OUTPUT"
+          echo "LUMOS_GENERIC_PREFLIGHT_PASS NDK=$NDK_REV"
       - name: Setup Android SDK command-line tools
         uses: android-actions/setup-android@v4
         with:
-          packages: 'ndk;28.2.13676358'
+          packages: 'ndk;${{ steps.source.outputs.ndk }}'
       - name: Configure and compile the generic host only
+        env:
+          NDK_REV: ${{ steps.source.outputs.ndk }}
         shell: bash
         run: |
           set -euo pipefail
           SRC="$RUNNER_TEMP/lumos-upstream"
           B="$RUNNER_TEMP/lumos-host-build"
           R="$RUNNER_TEMP/lumos-host-report"
-          NDK="$ANDROID_HOME/ndk/28.2.13676358"
+          NDK="$ANDROID_HOME/ndk/$NDK_REV"
           test -f "$NDK/build/cmake/android.toolchain.cmake"
           cmake --version
           ninja --version
