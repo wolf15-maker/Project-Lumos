@@ -1,0 +1,57 @@
+name: Rust013 Android diagnostic APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public-build/android-diagnostic/**'
+      - '.github/workflows/rust013-android-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358'
+      - name: Compile and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$GITHUB_WORKSPACE/public-build/android-diagnostic"
+          B="$RUNNER_TEMP/diag"
+          mkdir -p "$B/classes" "$B/dex" "$B/lib/arm64-v8a" "$B/out"
+          SDK="$ANDROID_HOME/build-tools/35.0.0"
+          JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          BIN="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_DIR="$B/target"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android33-clang"
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,liblumos007_policy.so"
+          rustup toolchain install 1.101.0 --profile minimal --target aarch64-linux-android
+          cargo +1.101.0 test --locked --manifest-path experiments/rust013/integrated/Cargo.toml
+          cargo +1.101.0 build --locked --release --target aarch64-linux-android --manifest-path experiments/rust013/integrated/Cargo.toml
+          cp "$B/target/aarch64-linux-android/release/liblumos007_policy.so" "$B/lib/arm64-v8a/"
+          "$BIN/aarch64-linux-android33-clang" -std=c11 -Wall -Wextra -Werror -shared -fPIC -Wl,-z,defs -Wl,-z,max-page-size=16384 "$D/diagnostic.c" -L"$B/lib/arm64-v8a" -llumos007_policy -o "$B/lib/arm64-v8a/liblumos_diag013.so"
+          javac --release 8 -classpath "$JAR" -d "$B/classes" "$D/MainActivity.java"
+          "$SDK/d8" --lib "$JAR" --min-api 33 --output "$B/dex" $(find "$B/classes" -name '*.class')
+          "$SDK/aapt2" link -I "$JAR" --manifest "$D/AndroidManifest.xml" -o "$B/raw.apk"
+          (cd "$B/dex"; zip -0 "$B/raw.apk" classes.dex)
+          (cd "$B"; zip -0 raw.apk lib/arm64-v8a/*.so)
+          "$SDK/zipalign" -P 16 -f 4 "$B/raw.apk" "$B/aligned.apk"
+          keytool -genkeypair -keystore "$B/test.jks" -storepass android -keypass android -alias diagnostic -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Lumos CI Diagnostic"
+          "$SDK/apksigner" sign --ks "$B/test.jks" --ks-pass pass:android --key-pass pass:android --out "$B/out/Lumos-Rust013-Diagnostic.apk" "$B/aligned.apk"
+          "$SDK/apksigner" verify --verbose --print-certs "$B/out/Lumos-Rust013-Diagnostic.apk"
+          "$SDK/zipalign" -c -P 16 4 "$B/out/Lumos-Rust013-Diagnostic.apk"
+          "$SDK/aapt2" dump badging "$B/out/Lumos-Rust013-Diagnostic.apk"
+          (cd "$B/out"; sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumos-Rust013-Diagnostic
+          path: ${{ runner.temp }}/diag/out/
+          if-no-files-found: error
+          retention-days: 14
