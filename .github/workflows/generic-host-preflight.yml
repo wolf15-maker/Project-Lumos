@@ -49,6 +49,30 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'ndk;${{ steps.source.outputs.ndk }}'
+      - name: Prepare verified public TLS and HTTP2 build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          R="$RUNNER_TEMP/lumos-host-report"
+          A="$RUNNER_TEMP/lumos-online-archives"
+          mkdir -p "$SRC/scripts" "$A"
+          git -C "$SRC" show HEAD:scripts/fetch_online_deps.py > "$SRC/scripts/fetch_online_deps.py"
+          printf '%s  %s\n' d69a6287fc5cbe0e6815f82ec5c7cf8e6831e092c497a62363a17878dfe31990 "$SRC/scripts/fetch_online_deps.py" | sha256sum -c -
+          sha256sum "$SRC/scripts/fetch_online_deps.py" > "$R/online-fetch-source-sha256.txt"
+          curl --fail --location --proto '=https' --retry 2 --max-time 180 -o "$A/mbedtls-4.3.0.tar.bz2" https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.3.0/mbedtls-4.3.0.tar.bz2
+          curl --fail --location --proto '=https' --retry 2 --max-time 180 -o "$A/nghttp2-1.71.0.tar.gz" https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.gz
+          (
+            cd "$A"
+            printf '%s\n' '1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18  mbedtls-4.3.0.tar.bz2' '0cdd35ecec77919b4b7b245f87fe8d2216e3d62da854eb0838c594ff058042fc  nghttp2-1.71.0.tar.gz' | sha256sum -c -
+            sha256sum mbedtls-4.3.0.tar.bz2 nghttp2-1.71.0.tar.gz > "$R/online-dependencies-sha256.txt"
+          )
+          python3 "$SRC/scripts/fetch_online_deps.py" --archives "$A"
+          P="$(python3 "$SRC/scripts/fetch_online_deps.py" --path)"
+          test -f "$P/mbedtls/LICENSE"
+          test -f "$P/mbedtls/tf-psa-crypto/LICENSE"
+          test -f "$P/nghttp2/COPYING"
+          echo 'LUMOS_ONLINE_DEPENDENCIES_PASS (official source releases; SHA-256 verified)'
       - name: Configure and compile with synthetic catalog only
         env:
           NDK_REV: ${{ steps.source.outputs.ndk }}
