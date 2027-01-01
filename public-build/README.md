@@ -24,3 +24,9 @@ A árvore parcial recuperada tem arquivos CMake do host e launcher, código Java
 ## Validação automatizada da política
 
 A [execução CI #2](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53076742411) concluiu: 29 testes aprovados, compilação de `liblumos007_policy.so` para Android ARM64 com NDK r28c, validação ELF/ABI/alinhamento de 16 KiB e artefato enviado. SHA-256 **da biblioteca**: `2de8ce1dd031785dfb454ed919911fbc8399fc0caa560ee27c40c1c5720d666b`. A compilação de CI ainda não foi testada no aparelho e não gera um APK; o artefato tem retenção de 14 dias. O motor e o instalador funcional continuam pendentes.
+
+## Pré-voo do motor 31/12/2026
+
+O filtro de caminhos e conteúdo textual exclui a árvore de perfis por título, arquivos binários, recursos de jogos e mídia. Em v0.3.54 (`41b24b42ee94b833e90d25be37cd73d75e5926d5`), selecionou 1.573 fontes e excluiu 2.485 entradas; o CMake exige `GAME`/`NX_GAMES`, sem a opção genérica prevista. A [tentativa](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53077520574) parou de maneira intencional sem compilar um perfil de jogo.
+
+A [Preview oficial r0.4.0-preview](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/releases/tag/r0.4.0-preview) (`3b3805f29b14a73b9a6439ebe146bc70f9886d0b`) usa um runtime compartilhado, mas sua configuração CMake ainda exige o catálogo `NX_GAMES` para o APK ou um `GAME` individual. A [tentativa Preview](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53077608845) filtrou 1.753 fontes, excluiu 3.433 entradas e parou antes da compilação pelo mesmo controle. O filtro aprovado é somente um controle técnico, não certificação de licença. Nenhuma biblioteca do motor ou APK foi publicada. Um perfil sintético original, para ensaio isolado sem jogos, é uma possibilidade de próxima validação; não substitui o catálogo funcional nem a integração Rust no launcher.
