@@ -6,6 +6,8 @@ on:
     paths:
       - 'public-build/export_generic_source_preview.py'
       - 'public-build/fixtures/diagnostic-profile.tsv'
+      - 'public-build/fixtures/rust013-host-probe.c'
+      - 'experiments/rust013/integrated/**'
       - '.github/workflows/generic-host-preflight.yml'
 permissions:
   contents: read
@@ -103,6 +105,72 @@ jobs:
           readelf -dW "$LIB" >> "$R/elf.txt"
           sha256sum "$LIB" | tee "$R/host-sha256.txt"
           echo "LUMOS_SYNTHETIC_HOST_BUILD_PASS (compile only, not an APK, no game, no host binary published)"
+      - name: Verify Rust013 policy and C bridge with synthetic native samples
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/lumos-host-report"
+          CRATE="$GITHUB_WORKSPACE/experiments/rust013/integrated/Cargo.toml"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/lumos-rust013-target"
+          rustup toolchain install 1.101.0 --profile minimal --target aarch64-linux-android
+          rustc +1.101.0 --version | tee "$R/rust-toolchain.txt"
+          cargo +1.101.0 test --locked --manifest-path "$CRATE" 2>&1 | tee "$R/rust-tests.txt"
+          cargo +1.101.0 build --locked --release --manifest-path "$CRATE"
+          cc -std=c11 -Wall -Wextra -Werror -DLUMOS013_MOCK_TEST \
+            "$GITHUB_WORKSPACE/public-build/fixtures/rust013-host-probe.c" \
+            -L"$CARGO_TARGET_DIR/release" "-Wl,-rpath,$CARGO_TARGET_DIR/release" -llumos007_policy \
+            -o "$RUNNER_TEMP/lumos013-mock-probe"
+          "$RUNNER_TEMP/lumos013-mock-probe" | tee "$R/rust-mock-bridge.txt"
+      - name: Link Rust013 diagnostic bridge against actual ARM64 host
+        env:
+          NDK_REV: ${{ steps.source.outputs.ndk }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/lumos-upstream"
+          B="$RUNNER_TEMP/lumos-host-build"
+          R="$RUNNER_TEMP/lumos-host-report"
+          BIN="$ANDROID_HOME/ndk/$NDK_REV/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/lumos-rust013-target"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android33-clang"
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 -C link-arg=-Wl,-soname,liblumos007_policy.so"
+          cargo +1.101.0 build --locked --release --target aarch64-linux-android --manifest-path "$GITHUB_WORKSPACE/experiments/rust013/integrated/Cargo.toml"
+          P="$CARGO_TARGET_DIR/aarch64-linux-android/release"
+          HOST="$B/libnxhost.so"
+          "$BIN/llvm-nm" -D --defined-only "$HOST" > "$RUNNER_TEMP/host-exports.txt"
+          for sym in nxhost_fps nxhost_paused nxhost_env_changed; do
+            grep -E "[[:space:]]${sym}$" "$RUNNER_TEMP/host-exports.txt" | tee -a "$R/host-policy-abi.txt"
+          done
+          grep -nE 'nxhost_fps\(|nxhost_paused\(' "$SRC/dm/gfx/vk_android/vk_android.h" "$SRC/dm/host/android/input_android.h" | tee "$R/host-policy-declarations.txt"
+          "$BIN/llvm-nm" -D --defined-only "$P/liblumos007_policy.so" > "$RUNNER_TEMP/rust-exports.txt"
+          for sym in lumos007_abi lumos007_step; do
+            grep -E "[[:space:]]${sym}$" "$RUNNER_TEMP/rust-exports.txt" | tee -a "$R/host-policy-abi.txt"
+          done
+          BRIDGE="$RUNNER_TEMP/liblumos013_host_probe.so"
+          "$BIN/aarch64-linux-android33-clang" -std=c11 -Wall -Wextra -Werror -fPIC -shared \
+            -I"$SRC/dm/host/android" -I"$SRC/dm/gfx/vk_android" \
+            "$GITHUB_WORKSPACE/public-build/fixtures/rust013-host-probe.c" \
+            -L"$B" -L"$P" -Wl,-z,defs -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
+            -lnxhost -llumos007_policy -o "$BRIDGE"
+          readelf -h "$BRIDGE" > "$R/rust-host-bridge-elf.txt"
+          readelf -dW "$BRIDGE" >> "$R/rust-host-bridge-elf.txt"
+          readelf -lW "$BRIDGE" >> "$R/rust-host-bridge-elf.txt"
+          grep -Eq 'Machine:[[:space:]]*AArch64' "$R/rust-host-bridge-elf.txt"
+          grep -Fq '[libnxhost.so]' "$R/rust-host-bridge-elf.txt"
+          grep -Fq '[liblumos007_policy.so]' "$R/rust-host-bridge-elf.txt"
+          python3 - "$BRIDGE" "$P/liblumos007_policy.so" <<'PY'
+          import subprocess,sys
+          for p in sys.argv[1:]:
+              rows = subprocess.check_output(["readelf","-lW",p],text=True).splitlines()
+              align = [int(l.split()[-1],16) for l in rows if l.strip().startswith("LOAD ")]
+              assert align and all(a >= 16384 for a in align), (p,align)
+          print("RUST013_BRIDGE_LOAD_ALIGNMENT_PASS")
+          PY
+          sha256sum "$HOST" "$P/liblumos007_policy.so" "$BRIDGE" > "$R/rust-host-bridge-hashes.txt"
+          echo "LUMOS013_ARM64_HOST_LINK_PASS (diagnostic library only; no runtime activation, no APK)"
+          if git -C "$SRC" cat-file -e HEAD:android/app/src/main/cpp/nxlaunch.c 2>/dev/null; then
+            git -C "$SRC" show HEAD:android/app/src/main/cpp/nxlaunch.c | grep -nE 'nxhost_main|nxhost_env_changed|nxhost_fps\(|pthread_create|setenv\(' | head -n 40 > "$R/launcher-lifecycle-review.txt" || true
+          fi
       - name: Upload source provenance and build report only
         if: always()
         uses: actions/upload-artifact@v4
