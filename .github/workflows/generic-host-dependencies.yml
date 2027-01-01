@@ -127,6 +127,15 @@ jobs:
                           first = node.args[0] if node.args else None
                           if isinstance(first, ast.Constant) and isinstance(first.value, str) and re.fullmatch(r"(?:--[a-z0-9_-]+|[A-Z][A-Z0-9_]{2,})", first.value):
                               print("FETCH_CONFIG_FLAG", first.value)
+              print("FETCH_SCRIPT_DEPENDENCY_LINES_BEGIN")
+              source_lines = raw.decode("utf-8-sig").splitlines()
+              selected_fetch = set()
+              for i, line in enumerate(source_lines):
+                  if re.search(r"(?i)https?://|sha256|mbedtls|nghttp2|tf.psa|git\s+clone|submodule|\bdef\s|\bargs\.|\barchive|urlretrieve|urlopen|verify|check_hash", line):
+                      selected_fetch.update(range(max(0, i-1), min(len(source_lines), i+2)))
+              for i in sorted(selected_fetch)[:160]:
+                  print(f"FETCH_SCRIPT {i+1}: {source_lines[i][:400]}")
+              print("FETCH_SCRIPT_DEPENDENCY_LINES_END")
               print("FETCH_SCRIPT_STATIC_ONLY")
           else:
               print("FETCH_SCRIPT_NOT_PRESENT")
