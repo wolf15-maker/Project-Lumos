@@ -10,17 +10,17 @@ R="$RUNNER_TEMP/lumos-host-report"
 W="$RUNNER_TEMP/lumos-community-build"
 OUT="$RUNNER_TEMP/lumos-community-output"
 POLICY="${LUMOS013_POLICY_LIB:?}"
-PKG=org.projectlumos.community.rust013
+PKG=org.projectlumos.community.rust013.r2
 mkdir -p "$W/classes" "$W/dex" "$W/stage/lib/arm64-v8a" "$W/stage/assets/legal" "$OUT"
 N="$W/stage/lib/arm64-v8a"
-install -m 0644 "$B/libnxhost.so" "$B/libnxlaunch.so" "$POLICY" "$N/"
+install -m 0644 "$B/libnxhost.so" "$B/libnxlaunch.so" "$B/libnxadreno.so" "$B/libhook_impl.so" "$B/libmain_hook.so" "$POLICY" "$N/"
 # Verify actual linked host and launcher, architecture, 16 KiB ELF segments,
 # and closure of native dependencies. No opaque or externally supplied binaries.
 python3 - "$N" <<'PY'
 import pathlib,re,subprocess,sys
 n=pathlib.Path(sys.argv[1])
 libs={p.name for p in n.glob("*.so")}
-assert libs == {"libnxhost.so","libnxlaunch.so","liblumos007_policy.so"}, libs
+assert libs == {"libnxhost.so","libnxlaunch.so","liblumos007_policy.so","libnxadreno.so","libhook_impl.so","libmain_hook.so"}, libs
 systems={"libc.so","libdl.so","libm.so","liblog.so","libandroid.so","libz.so","libaaudio.so","libmediandk.so","libvulkan.so"}
 for p in n.glob("*.so"):
     h=subprocess.check_output(["readelf","-h",p],text=True)
@@ -88,9 +88,11 @@ printf 'Project Lumos build revision: %s\n' "${GITHUB_SHA:?}" >> "$W/stage/asset
 mkdir -p "$W/import-tests" "$W/stage/assets/legal/lumos"
 javac -encoding UTF-8 -d "$W/import-tests" "$HERE/PackArchive.java" "$HERE/PackArchiveTest.java"
 java -cp "$W/import-tests" org.projectlumos.community.rust013.PackArchiveTest | tee "$OUT/import-tests.txt"
+javac -encoding UTF-8 -d "$W/import-tests" "$HERE/DriverR2.java" "$HERE/DriverR2Test.java"
+java -cp "$W/import-tests" org.projectlumos.community.rust013.DriverR2Test | tee "$OUT/driver-tests.txt"
 cp "$HERE/LICENSE.md" "$W/stage/assets/legal/lumos/LICENSE.md"
 cp "$SRC/dm/gfx/vk_android/lsfg/COPYING" "$W/stage/assets/legal/lumos/COPYING"
-javac -encoding UTF-8 --release 8 -classpath "$JAR" -d "$W/classes" "$HERE/Native.java" "$HERE/MainActivity.java" "$HERE/RuntimeActivity.java" "$HERE/PackArchive.java"
+javac -encoding UTF-8 --release 8 -classpath "$JAR" -d "$W/classes" "$HERE/Native.java" "$HERE/MainActivity.java" "$HERE/RuntimeActivity.java" "$HERE/PackArchive.java" "$HERE/DriverR2.java" "$HERE/TouchPad.java"
 mapfile -d '' classes < <(find "$W/classes" -type f -name '*.class' -print0)
 "$BT/d8" --lib "$JAR" --min-api 33 --output "$W/dex" "${classes[@]}"
 cp "$W/dex/classes.dex" "$W/stage/classes.dex"
@@ -113,7 +115,7 @@ APK="$OUT/Project-Lumos-Rust013-Community-ARM64.apk"
 "$BT/zipalign" -c -P 16 -v 4 "$APK" | tee "$OUT/alignment.txt"
 "$BT/aapt2" dump badging "$APK" | tee "$OUT/package.txt"
 grep -Fq "package: name='$PKG'" "$OUT/package.txt"
-if grep -Eq 'uses-permission|application-debuggable' "$OUT/package.txt"; then
+if grep -E 'uses-permission|application-debuggable' "$OUT/package.txt" | grep -vFx "uses-permission: name='android.permission.INTERNET'"; then
     echo "Unexpected permission or debuggability" >&2; exit 1
 fi
 python3 - "$APK" "$W/stage/assets/legal" <<'PY'
@@ -122,7 +124,8 @@ apk,legal=map(pathlib.Path,sys.argv[1:])
 with zipfile.ZipFile(apk) as z:
     names=set(z.namelist())
     required={"AndroidManifest.xml","classes.dex","lib/arm64-v8a/liblumos007_policy.so",
-        "lib/arm64-v8a/libnxhost.so","lib/arm64-v8a/libnxlaunch.so"}
+        "lib/arm64-v8a/libnxhost.so","lib/arm64-v8a/libnxlaunch.so",
+        "lib/arm64-v8a/libnxadreno.so","lib/arm64-v8a/libhook_impl.so","lib/arm64-v8a/libmain_hook.so"}
     notices={"assets/legal/"+p.relative_to(legal).as_posix() for p in legal.rglob("*") if p.is_file()}
     files={i.filename for i in z.infolist() if not i.is_dir()}
     assert len(z.namelist())==len(names)

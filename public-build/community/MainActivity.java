@@ -19,7 +19,9 @@ public final class MainActivity extends Activity {
     private static final int PICK=51;
     private LinearLayout body, list;
     private TextView status;
-    private Button add, cancel, test;
+    private Button add, cancel, test, driver;
+    private TextView driverStatus;
+    private boolean installingDriver;
     private final AtomicBoolean importing=new AtomicBoolean(), cancelled=new AtomicBoolean();
     private int dp(float n){return (int)(getResources().getDisplayMetrics().density*n+.5f);}
     private GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable();d.setCornerRadius(dp(12));d.setColor(color);return d;}
@@ -31,6 +33,35 @@ public final class MainActivity extends Activity {
         Button b=new Button(this);b.setAllCaps(false);b.setText(value);b.setMinHeight(dp(48));b.setTextColor(primary?BG:Color.WHITE);
         b.setBackground(bg(primary?GOLD:PANEL));b.setOnClickListener(v->click.run());return b;
     }
+    private boolean r2Enabled(){return getSharedPreferences("graphics",MODE_PRIVATE).getBoolean("r2",false);}
+    private void updateDriver(){
+        if(driver==null)return;
+        boolean installed=DriverR2.lib(getFilesDir()).isFile();
+        driverStatus.setText(installingDriver?"Baixando e verificando…":r2Enabled()&&installed?"R2 selecionado (verifique no autoteste)":installed?"Driver do sistema • R2 disponível":"Driver do sistema");
+        driver.setText(r2Enabled()&&installed?"Usar driver do sistema":installed?"Ativar Turnip R2":"Baixar e ativar Turnip R2");
+        driver.setEnabled(!installingDriver);
+    }
+    private void driverAction(){
+        if(installingDriver)return;
+        if(r2Enabled()&&DriverR2.lib(getFilesDir()).isFile()){getSharedPreferences("graphics",MODE_PRIVATE).edit().putBoolean("r2",false).commit();updateDriver();return;}
+        new AlertDialog.Builder(this).setTitle("Turnip R2 • experimental")
+          .setMessage("Somente para GPUs Adreno 6xx/7xx compatíveis. O mesmo R2 publicado por StevenMXZ será obtido via HTTPS (2,7 MB), com verificação SHA-256. Outras GPUs: mantenha o driver do sistema. Se a execução falhar, desative o R2.")
+          .setNegativeButton("Cancelar",null).setPositiveButton("Ativar",(d,w)->{
+              installingDriver=true;updateDriver();
+              new Thread(()->{
+                  String error=null;
+                  try{if(!DriverR2.verified(getFilesDir()))DriverR2.install(getFilesDir());
+                      if(!DriverR2.verified(getFilesDir()))throw new IOException("Integridade inválida");
+                      getSharedPreferences("graphics",MODE_PRIVATE).edit().putBoolean("r2",true).commit();
+                  }catch(Exception e){error=e.getMessage();}
+                  final String msg=error;
+                  runOnUiThread(()->{installingDriver=false;if(!isDestroyed()){updateDriver();if(msg!=null)driverStatus.setText("Falha: "+msg);}});
+              },"lumos-driver-install").start();
+          }).show();
+    }
+    private Intent runtime(boolean testMode,String id){
+        return new Intent(this,RuntimeActivity.class).putExtra("selftest",testMode).putExtra("id",id).putExtra("r2",r2Enabled());
+    }
     File library(){return new File(getFilesDir(),"programs");}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -39,7 +70,7 @@ public final class MainActivity extends Activity {
         body.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets x=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(dp(22)+x.left,dp(24)+x.top,dp(22)+x.right,dp(24)+x.bottom);return i;});
         scroll.addView(body);
         put(body,text("PROJECT LUMOS",14,GOLD,true),0);
-        put(body,text("Rust013 Community",28,Color.WHITE,true),8);
+        put(body,text("Rust013 Community R2",28,Color.WHITE,true),8);
         put(body,text("Motor ARM64 experimental • Android 13+",14,MUTED,false),6);
         put(body,text("Nenhum jogo incluído. Use apenas pacotes preparados compatíveis e que você tem autorização para executar.",15,Color.WHITE,false),22);
         add=button("Importar pacote local (.zip)",true,()->{
@@ -49,9 +80,13 @@ public final class MainActivity extends Activity {
         put(body,add,16);
         cancel=button("Cancelar importação",false,()->cancelled.set(true));cancel.setVisibility(View.GONE);put(body,cancel,6);
         status=text("",14,MUTED,false);put(body,status,10);
+        put(body,text("Driver gráfico",20,Color.WHITE,true),20);
+        driverStatus=text("",14,MUTED,false);put(body,driverStatus,6);
+        driver=button("Ativar Turnip R2",false,()->driverAction());put(body,driver,8);
+        updateDriver();
         put(body,text("Biblioteca local",20,Color.WHITE,true),24);
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);put(body,list,8);
-        test=button("Verificar Vulkan",false,()->startActivity(new Intent(this,RuntimeActivity.class).putExtra("selftest",true)));put(body,test,20);
+        test=button("Verificar Vulkan",false,()->startActivity(runtime(true,null)));put(body,test,20);
         put(body,text("A edição não converte ROMs nem traz perfis de títulos. Compatibilidade de execução ainda em validação. A assinatura de teste é independente do Lumos instalado.",13,MUTED,false),16);
         setContentView(scroll);body.requestApplyInsets();refresh();
     }
@@ -69,7 +104,7 @@ public final class MainActivity extends Activity {
                 if(importing.get())return;
                 new AlertDialog.Builder(this).setTitle("Executar pacote local?")
                     .setMessage("Este pacote pode conter código nativo. Execute apenas programas de origem confiável que você tem autorização para utilizar. A compatibilidade não foi garantida.")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Executar",(d,w)->startActivity(new Intent(this,RuntimeActivity.class).putExtra("id",id))).show();
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Executar",(d,w)->startActivity(runtime(false,id))).show();
             }),8);
         }
     }

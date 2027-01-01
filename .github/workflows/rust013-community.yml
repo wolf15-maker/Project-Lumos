@@ -133,13 +133,13 @@ jobs:
           cmake -S "$SRC/android/host" -B "$B" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=33 \
-            -DCMAKE_BUILD_TYPE=Release -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release -DANDROID_STL=c++_static \
             -DNX_GAMES=0000000000000000 -DNX_LSFG=OFF \
             "-DLUMOS013_POLICY_LIB=$LUMOS013_POLICY_LIB" \
             "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
             2>&1 | tee "$R/configure.log"
           grep -Eq '^NX_GAMES:[^=]+=0000000000000000$' "$B/CMakeCache.txt"
-          cmake --build "$B" --target nxhost --parallel 4 2>&1 | tee "$R/build.log"
+          cmake --build "$B" --target nxhost nxadreno hook_impl main_hook --parallel 4 2>&1 | tee "$R/build.log"
           LIB="$B/libnxhost.so"
           test -s "$LIB"
           readelf -h "$LIB" | tee "$R/elf.txt"
@@ -194,7 +194,7 @@ jobs:
         run: |
           set -euo pipefail
           B="$RUNNER_TEMP/lumos-host-build/libnxlaunch.so"
-          for method in start setSurface lifecycle fps deviceAdded key axes hasSelftest selftestEnv openLog selftest hostSnapshot; do
+          for method in start setSurface lifecycle fps deviceAdded key axes hasSelftest selftestEnv openLog selftest hostSnapshot touch touchLayout touchControlsEnable touchControlsSet touchControlsState; do
             readelf --dyn-syms --wide "$B" | grep -F "Java_dev_nxnative_android_Native_${method}" | grep -E "Java_dev_nxnative_android_Native_${method}$"
           done
           bash public-build/community/package.sh
@@ -240,7 +240,7 @@ jobs:
           sha256sum -c SHA256SUMS
           test -s Project-Lumos-Rust013-Community-ARM64.apk
           test -s Project-Lumos-Rust013-Community-source.tar.gz
-          tag="rust013-community-v0.1-${GITHUB_SHA:0:7}"
+          tag="rust013-community-v0.2-${GITHUB_SHA:0:7}"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Project Lumos Rust013 Community (experimental)" --notes-file LEIA-ME.txt \
+            --title "Project Lumos Rust013 Community R2 (experimental)" --notes-file LEIA-ME.txt \
             Project-Lumos-Rust013-Community-ARM64.apk Project-Lumos-Rust013-Community-source.tar.gz SHA256SUMS

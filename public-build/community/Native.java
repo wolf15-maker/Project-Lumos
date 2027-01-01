@@ -12,6 +12,11 @@ public final class Native {
     public static native int deviceAdded(int device,String name,boolean labelled);
     public static native boolean key(int device,int keyCode,boolean down);
     public static native boolean axes(int device,int[] axes,float[] values);
+    public static native void touch(int action,int pointer,float x,float y);
+    public static native void touchLayout(float vw,float vh,float px,float py,float pw,float ph);
+    public static native void touchControlsEnable(boolean on);
+    public static native int touchControlsSet(float[] layout);
+    public static native void touchControlsState(long[] pressed,float[] stick);
     public static native boolean hasSelftest();
     public static native void selftestEnv(String[] values);
     public static native int openLog(String log);
