@@ -90,7 +90,7 @@ javac -encoding UTF-8 -d "$W/import-tests" "$HERE/PackArchive.java" "$HERE/PackA
 java -cp "$W/import-tests" org.projectlumos.community.rust013.PackArchiveTest | tee "$OUT/import-tests.txt"
 cp "$HERE/LICENSE.md" "$W/stage/assets/legal/lumos/LICENSE.md"
 cp "$SRC/dm/gfx/vk_android/lsfg/COPYING" "$W/stage/assets/legal/lumos/COPYING"
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$JAR" -d "$W/classes" "$HERE/Native.java" "$HERE/MainActivity.java" "$HERE/RuntimeActivity.java" "$HERE/PackArchive.java"
+javac -encoding UTF-8 --release 8 -classpath "$JAR" -d "$W/classes" "$HERE/Native.java" "$HERE/MainActivity.java" "$HERE/RuntimeActivity.java" "$HERE/PackArchive.java"
 mapfile -d '' classes < <(find "$W/classes" -type f -name '*.class' -print0)
 "$BT/d8" --lib "$JAR" --min-api 33 --output "$W/dex" "${classes[@]}"
 cp "$W/dex/classes.dex" "$W/stage/classes.dex"

@@ -25,12 +25,18 @@ jobs:
           set -euo pipefail
           SRC="$RUNNER_TEMP/lumos-upstream"
           R="$RUNNER_TEMP/lumos-host-report"
-          for attempt in 1 2 3; do
-            if git clone --depth 1 --single-branch --branch r0.4.0-preview --filter=blob:none --no-checkout https://git.eden-emu.dev/Wick3dPhant0m/BananaNative.git "$SRC"; then break; fi
+          # Never change the pinned source tree; a public mirror is an availability fallback only.
+          if ! git clone --depth 1 --single-branch --branch r0.4.0-preview --filter=blob:none --no-checkout https://git.eden-emu.dev/Wick3dPhant0m/BananaNative.git "$SRC"; then
             rm -rf "$SRC"
-            test "$attempt" != 3
-            sleep 5
-          done
+            git init "$SRC"
+            git -C "$SRC" remote add origin https://github.com/sweard/BananaNative.git
+            git -C "$SRC" config remote.origin.promisor true
+            git -C "$SRC" config remote.origin.partialclonefilter blob:none
+            git -C "$SRC" fetch --depth 1 --filter=blob:none origin 3b3805f29b14a73b9a6439ebe146bc70f9886d0b
+            git -C "$SRC" update-ref refs/heads/pinned FETCH_HEAD
+            git -C "$SRC" symbolic-ref HEAD refs/heads/pinned
+          fi
+          git -C "$SRC" remote get-url origin > "$R/upstream-fetch-origin.txt"
           test "$(git -C "$SRC" rev-parse HEAD)" = 3b3805f29b14a73b9a6439ebe146bc70f9886d0b
           python3 public-build/export_generic_source_preview.py plan "$SRC" "$R/source-paths.txt"
           git -C "$SRC" sparse-checkout set --no-cone --stdin < "$R/source-paths.txt"
