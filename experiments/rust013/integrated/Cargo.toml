@@ -1,0 +1,12 @@
+[package]
+name = "lumos007_policy"
+version = "0.8.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+[profile.release]
+panic = "abort"
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+[dependencies]
