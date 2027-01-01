@@ -16,3 +16,9 @@ rustc --edition=2021 --test pressure013.rs -o pressure013-tests
 O verificador de layout e a política da Beta não são alterados. Os testes Rust deste módulo devem ser compilados em ambiente com Rust; não foram executados no ambiente de edição. Nenhum APK novo foi criado.
 
 Próxima validação: confirmar a recomendação primeiro em modo observação, depois comparar sessões equivalentes sem e com o guard, medindo quadros longos por tempo de sessão, faults, telemetria térmica e trabalho obrigatório. Descartar a mudança se a fluidez piorar. Não alterar o APK de referência.
+
+## Resultado no aparelho
+
+O usuário executou os sete testes unitários de `pressure013.rs` no Termux: **7 aprovados, 0 falhas**. Ainda não há teste de desempenho com a recomendação aplicada.
+
+O [observador](observer013.rs) lê a contagem de faltas maiores do processo selecionado e a memória disponível pelo ADB, a aproximadamente 1 Hz. Não altera o aplicativo nem aplica recomendações. O Android pode negar a leitura de `/proc/<pid>/stat`; nesse caso deve parar, sem root ou tentativa de contornar controles. Não mede FPS nem detecta pausa automaticamente: a sessão deve manter o aplicativo sob teste em primeiro plano. O observador tem dois testes adicionais de parsing, ainda não executados no Android.
