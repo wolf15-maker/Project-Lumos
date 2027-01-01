@@ -32,3 +32,14 @@ O registro da inicialização confirmou os sete parâmetros com `default_instala
 - [ ] Excluir dados pessoais, chaves privadas e conteúdo proprietário sem autorização da distribuição.
 
 Nenhum APK, jogo, firmware, save, cache ou chave privada acompanha esta página. A disponibilização de um APK completo depende da validação técnica e de distribuição. Não há download público nesta etapa.
+
+## Código publicado
+
+- [Módulo Rust de configuração de inicialização](profile012.rs), com testes unitários de valores padrão e precedência das configurações explícitas.
+- [Valores padrão em formato de arquivo de ambiente](perfil-padrao.env).
+
+O módulo é uma parte isolada da configuração, não um motor, instalador ou APK autônomo. A integração completa requer uma base autorizada e compatível.
+
+## Auditoria da candidata
+
+O inventário local corresponde ao hash da candidata compilada indicada no relatório de geração. A conferência de nomes dos arquivos não localizou extensões típicas de imagens de jogo ou chaves de assinatura, mas identificou 228 arquivos de perfis gráficos e pacotes ZIP internos cuja composição e origem ainda precisam ser verificadas. A correspondência completa entre o código-fonte disponível e todos os componentes binários não foi demonstrada. Por isso a distribuição do APK continua pendente; estes arquivos não foram publicados.
