@@ -6,7 +6,7 @@ A candidata Rust013 local (29 testes aprovados) permanece a referência de desem
 
 ## Fonte-base proposta
 - Projeto de compatibilidade genérico: [Banana Native](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative), sucessor do endereço indicado nos avisos de licença da árvore recuperada.
-- Referência inicial para avaliar uma reconstrução: [tag v0.3.54](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/releases/tag/v0.3.54), release estável de 28/11/2026 (commit abreviado exibido: `41b24b42ee`). Não é uma identificação da fonte exata do APK Lumos atual. A escolha definitiva dependerá da compatibilidade e da auditoria de fontes.
+- Referência inicial para avaliar uma reconstrução: [tag v0.3.54](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/releases/tag/v0.3.54), release estável de 28/11/2026 (commit apontado pelo link da tag: `41b24b42ee94b833e90d25be37cd73d75e5926d5`). Não é uma identificação da fonte exata do APK Lumos atual. A escolha definitiva dependerá da compatibilidade e da auditoria de fontes.
 - A documentação do projeto-base declara o aplicativo Android combinado GPL-3.0-or-later, com componentes MIT e outras licenças. Conservar créditos e avisos; registrar as revisões e disponibilizar as fontes correspondentes efetivamente utilizadas.
 
 ## Pré-requisitos de compilação
