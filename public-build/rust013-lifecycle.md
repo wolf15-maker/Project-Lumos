@@ -17,3 +17,15 @@ O APK Rust013 Experimental testado pelo proprietário do projeto continua indepe
 O teste C local, compilado com `-Wall -Wextra -Werror`, passou. O workflow dedicado compila a integração contra a revisão pública fixada, usando catálogo sintético sem dados de jogos. O relatório do CI verifica as importações/exportações dos ELFs ARM64. O status do CI está em [Actions](https://github.com/wolf15-maker/Project-Lumos/actions/workflows/rust013-host-lifecycle.yml).
 
 A integração não é o APK jogável já instalado no aparelho; não foi validada no POCO F6 nem medida em jogo. Os sete defaults do APK privado não são automaticamente copiados para a revisão pública diferente. A distribuição de um APK funcional exige origem e direitos de distribuição verificados, dependências completas e carga de conteúdo autorizada. O catálogo sintético não executa jogos.
+
+### Resultado confirmado — CI ARM64
+
+- [Execução 53100691159](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53100691159): sucesso.
+- Commit testado: `ebf188f695134412fdc37c40b15f6e5b20014cf1`.
+- Rust: **30 testes aprovados, 0 falhas**.
+- Overlay e testes C: `LUMOS013_LIFECYCLE_OVERLAY_PASS`, `LUMOS013_LIFECYCLE_TEST_PASS`.
+- Host: `LUMOS013_INTEGRATED_HOST_BUILD_PASS`.
+- ELF ARM64 (alinhamento 16 KiB): `LUMOS013_LIFECYCLE_ELF_PASS`.
+- Launcher vinculado: `LUMOS013_LAUNCHER_LINK_PASS`. O ELF do launcher importa start/stop do host; o ELF do host importa decision_abi/decision_step do Rust.
+- Artefato: relatório de compilação e proveniência (não contém APK ou as bibliotecas compiladas).
+- Existem avisos de compilação upstream e avisos de código não utilizado nos testes Rust de desktop; não são falhas de link. A execução em Android com o host integrado ainda não foi realizada.
