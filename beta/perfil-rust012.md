@@ -43,3 +43,7 @@ O módulo é uma parte isolada da configuração, não um motor, instalador ou A
 ## Auditoria da candidata
 
 O inventário local corresponde ao hash da candidata compilada indicada no relatório de geração. A conferência de nomes dos arquivos não localizou extensões típicas de imagens de jogo ou chaves de assinatura, mas identificou 228 arquivos de perfis gráficos e pacotes ZIP internos cuja composição e origem ainda precisam ser verificadas. A correspondência completa entre o código-fonte disponível e todos os componentes binários não foi demonstrada. Por isso a distribuição do APK continua pendente; estes arquivos não foram publicados.
+
+## Inventário recursivo (somente leitura)
+
+O [auditor de APK](audit_apk.py) e os [testes sintéticos](test_audit_apk.py) estão disponíveis. O auditor calcula SHA-256 do APK e das entradas, inspeciona ZIPs internos dentro dos limites estabelecidos, classifica formatos opacos e sinaliza nomes potencialmente sensíveis. Não extrai arquivos nem executa componentes. O inventário não demonstra autorização de redistribuição, ausência de material privado ou correspondência entre fonte e binário. A distribuição continua pendente. Relatórios reais não devem ser publicados sem revisão de privacidade.
