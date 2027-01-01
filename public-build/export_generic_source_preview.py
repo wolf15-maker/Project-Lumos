@@ -13,7 +13,8 @@ PREFIXES = ("android/host/", "dm/host/", "dm/gfx/", "dm/third_party/",
             "dm/peanuts/", "dm/profile/", "dm/common/", "dm/runtime/",
             "dm/shared/", "dm/generic/")
 ROOT_FILES = {"LICENSE", "COPYING", "README.md", "android/NOTICE.md",
-              "android/README.md", "dm/games/game.py"}
+              "android/README.md", "dm/games/game.py",
+              "dm/tools/ue_cvar.py", "dm/tools/nso.py"}
 TEXT_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx",
                  ".s", ".asm", ".inc", ".inl", ".ipp", ".def", ".map",
                  ".cmake", ".in", ".py", ".sh", ".md", ".txt", ".json",
