@@ -99,6 +99,37 @@ jobs:
                   print("CMAKE_SCRIPT_NOT_LOCATED", name)
           for token in ("NX_GAMES", "GAME", "FetchContent", "add_subdirectory", "find_package", "include", "file(GLOB", "execute_process", "add_custom_command"):
               print("CMAKE_REFERENCE", token, cmake.count(token))
+          print("ONLINE_MAIN_CONTEXT_BEGIN")
+          lines = cmake.splitlines()
+          selected = set()
+          for i, line in enumerate(lines):
+              if re.search(r'(?i)OnlineDeps|\boption\s*\(|\b(NX_ONLINE|NX_COOP|NX_NETWORK|NX_OFFLINE)\b', line):
+                  selected.update(range(max(0, i-3), min(len(lines), i+4)))
+          for i in sorted(selected):
+              print(f"MAIN_CMAKE {i+1}: {lines[i]}")
+          print("ONLINE_MAIN_CONTEXT_END")
+          online = "android/host/OnlineDeps.cmake"
+          if online in tree:
+              data = git("show", "HEAD:" + online).decode()
+              print("ONLINE_CMAKE_SHA256", hashlib.sha256(data.encode()).hexdigest())
+              for i, line in enumerate(data.splitlines()[:180], 1):
+                  print(f"ONLINE_CMAKE {i}: {line}")
+          else:
+              print("ONLINE_CMAKE_NOT_PRESENT")
+          fetch_path = "scripts/fetch_online_deps.py"
+          if fetch_path in tree:
+              raw = git("show", "HEAD:" + fetch_path)
+              print("FETCH_SCRIPT_SHA256", hashlib.sha256(raw).hexdigest())
+              script = ast.parse(raw.decode("utf-8-sig"))
+              for node in ast.walk(script):
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                      if node.func.attr in {"add_argument", "getenv", "get"}:
+                          first = node.args[0] if node.args else None
+                          if isinstance(first, ast.Constant) and isinstance(first.value, str) and re.fullmatch(r"(?:--[a-z0-9_-]+|[A-Z][A-Z0-9_]{2,})", first.value):
+                              print("FETCH_CONFIG_FLAG", first.value)
+              print("FETCH_SCRIPT_STATIC_ONLY")
+          else:
+              print("FETCH_SCRIPT_NOT_PRESENT")
           print("STATIC_SCRIPT_COUNT", len(done))
           print("STATIC_UNRESOLVED_IMPORT_COUNT", len(unresolved))
           print("DEPENDENCY_INVENTORY_COMPLETE (static audit only; NOT a successful host build)")
