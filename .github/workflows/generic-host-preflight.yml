@@ -69,7 +69,7 @@ jobs:
             -DNX_GAMES=0000000000000000 -DNX_LSFG=OFF \
             "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
             2>&1 | tee "$R/configure.log"
-          grep -Eq '^NX_GAMES:[^=]+=0000000000000000
+          grep -Eq '^NX_GAMES:[^=]+=0000000000000000$' "$B/CMakeCache.txt"
           cmake --build "$B" --target nxhost --parallel 4 2>&1 | tee "$R/build.log"
           LIB="$B/libnxhost.so"
           test -s "$LIB"
@@ -79,24 +79,6 @@ jobs:
           readelf -dW "$LIB" >> "$R/elf.txt"
           sha256sum "$LIB" | tee "$R/host-sha256.txt"
           echo "LUMOS_SYNTHETIC_HOST_BUILD_PASS (compile only, not an APK, no game, no host binary published)"
-      - name: Upload source provenance and build report only
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Generic-host-preflight-report
-          path: ${{ runner.temp }}/lumos-host-report/
-          if-no-files-found: warn
-          retention-days: 14
- "$B/CMakeCache.txt"
-          cmake --build "$B" --target nxhost --parallel 4 2>&1 | tee "$R/build.log"
-          LIB="$B/libnxhost.so"
-          test -s "$LIB"
-          readelf -h "$LIB" | tee "$R/elf.txt"
-          grep -Eq 'Machine:[[:space:]]*AArch64' "$R/elf.txt"
-          readelf -lW "$LIB" >> "$R/elf.txt"
-          readelf -dW "$LIB" >> "$R/elf.txt"
-          sha256sum "$LIB" | tee "$R/host-sha256.txt"
-          echo "LUMOS_GENERIC_HOST_BUILD_PASS (not an APK, not device-tested, no host binary published)"
       - name: Upload source provenance and build report only
         if: always()
         uses: actions/upload-artifact@v4
