@@ -1,0 +1,113 @@
+name: Audit of generic host dependencies (no build)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/generic-host-dependencies.yml']
+permissions:
+  contents: read
+jobs:
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory pinned public source without checkout or compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/lumos-audit-upstream"
+          R="$RUNNER_TEMP/lumos-dependency-report"
+          mkdir -p "$R"
+          git clone --depth 1 --single-branch --branch r0.4.0-preview --filter=blob:none --no-checkout https://git.eden-emu.dev/Wick3dPhant0m/BananaNative.git "$SRC"
+          test "$(git -C "$SRC" rev-parse HEAD)" = 3b3805f29b14a73b9a6439ebe146bc70f9886d0b
+          python3 - "$SRC" "$R" <<'PY' | tee "$R/dependencies.txt"
+          import ast
+          import hashlib
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path, PurePosixPath
+          src, report = map(Path, sys.argv[1:])
+          def git(*args):
+              return subprocess.check_output(["git", "-C", str(src), *args])
+          tree = git("ls-tree", "-r", "--name-only", "-z", "HEAD").decode().split("\0")
+          # Read only general-purpose build scripts, never title profile tables or game directories.
+          def generic_script(p):
+              q = PurePosixPath(p)
+              return q.suffix == ".py" and (
+                  q.parent.as_posix() in {"dm/games", "dm/tools", "android/host", "dm/gfx/tools"}
+                  or p.startswith("dm/tools/") and not re.search(r"(?i)(?:assets|fixtures|samples|testdata|[0-9a-f]{16})", p)
+              )
+          scripts = sorted(p for p in tree if generic_script(p))
+          cmake = git("show", "HEAD:android/host/CMakeLists.txt").decode()
+          print("UPSTREAM_COMMIT=3b3805f29b14a73b9a6439ebe146bc70f9886d0b")
+          # Inventory paths, not source contents. CMake can specify dynamic inputs.
+          names = set(re.findall(r"[A-Za-z_][A-Za-z0-9_.-]*\.py\b", cmake))
+          names.update(["game.py", "catalog.py", "ue_cvar.py"])
+          print("CMAKE_PYTHON_REFERENCES=" + ",".join(sorted(names)))
+          byname = {}
+          for p in scripts:
+              byname.setdefault(PurePosixPath(p).stem, []).append(p)
+          todo = set(p for n in names for p in byname.get(n[:-3], []))
+          done = set()
+          unresolved = set()
+          while todo:
+              p = min(todo)
+              todo.remove(p)
+              if p in done:
+                  continue
+              done.add(p)
+              raw = git("show", "HEAD:" + p)
+              if b"\0" in raw or len(raw) > 2_000_000:
+                  print("NOT_TEXT_OR_TOO_LARGE", p)
+                  continue
+              try:
+                  parsed = ast.parse(raw.decode("utf-8-sig"))
+              except (SyntaxError, UnicodeError) as exc:
+                  print("PARSE_LIMITATION", p, type(exc).__name__)
+                  continue
+              print("SCRIPT", p, "sha256=" + hashlib.sha256(raw).hexdigest())
+              mods = set()
+              for n in ast.walk(parsed):
+                  if isinstance(n, ast.Import):
+                      mods.update(a.name.split(".")[0] for a in n.names)
+                  elif isinstance(n, ast.ImportFrom):
+                      if n.module:
+                          mods.add(n.module.split(".")[0])
+                      elif n.level:
+                          mods.update(a.name.split(".")[0] for a in n.names)
+              for mod in sorted(mods):
+                  cand = byname.get(mod, [])
+                  if cand:
+                      print("  LOCAL_IMPORT", mod, "->", ",".join(cand))
+                      todo.update(set(cand) - done)
+                  elif mod not in sys.stdlib_module_names and mod != "__future__":
+                      unresolved.add((p, mod))
+              # Identify referenced data paths by extension, without exposing their contents.
+              ext = set()
+              for n in ast.walk(parsed):
+                  if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                      ext.update(re.findall(r"\.(?:tsv|json|bin|nro|so|nsp|xci|nca|glsl|spv)\b", n.value))
+              print("  DATA_EXTENSIONS_REFERENCED", ",".join(sorted(ext)) or "none")
+          for path, name in sorted(unresolved):
+              print("UNRESOLVED_IMPORT", path, name)
+          for name in sorted(names):
+              if name[:-3] not in byname:
+                  print("CMAKE_SCRIPT_NOT_LOCATED", name)
+          for token in ("NX_GAMES", "GAME", "FetchContent", "add_subdirectory", "find_package", "include", "file(GLOB", "execute_process", "add_custom_command"):
+              print("CMAKE_REFERENCE", token, cmake.count(token))
+          print("STATIC_SCRIPT_COUNT", len(done))
+          print("STATIC_UNRESOLVED_IMPORT_COUNT", len(unresolved))
+          print("DEPENDENCY_INVENTORY_COMPLETE (static audit only; NOT a successful host build)")
+          PY
+      - name: Upload dependency metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Generic-host-dependency-audit
+          path: ${{ runner.temp }}/lumos-dependency-report/
+          if-no-files-found: warn
+          retention-days: 14
