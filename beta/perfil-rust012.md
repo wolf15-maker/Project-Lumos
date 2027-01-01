@@ -47,3 +47,12 @@ O inventário local corresponde ao hash da candidata compilada indicada no relat
 ## Inventário recursivo (somente leitura)
 
 O [auditor de APK](audit_apk.py) e os [testes sintéticos](test_audit_apk.py) estão disponíveis. O auditor calcula SHA-256 do APK e das entradas, inspeciona ZIPs internos dentro dos limites estabelecidos, classifica formatos opacos e sinaliza nomes potencialmente sensíveis. Não extrai arquivos nem executa componentes. O inventário não demonstra autorização de redistribuição, ausência de material privado ou correspondência entre fonte e binário. A distribuição continua pendente. Relatórios reais não devem ser publicados sem revisão de privacidade.
+
+### Resultado do inventário recursivo
+
+- 465 entradas no APK e 1.904 entradas dentro dos três ZIPs (2.369 no total); nenhuma falha ou limite de leitura reportado.
+- 29 avisos de licença identificados pela ferramenta. Dos 23 avisos sob a pasta de avisos upstream, todos correspondem por SHA-256 aos arquivos da cópia de fonte de referência disponível.
+- 228 perfis gráficos e 655 arquivos em diretórios específicos de jogos dentro do pacote de ferramentas. As categorias não se sobrepõem; incluem 146 arquivos chamados `shader_map.tsv`. A origem e as permissões de distribuição desses dados ainda não foram demonstradas.
+- A referência de fontes disponível possui 44 correspondências exatas dos 655 arquivos específicos de jogos e 530 dos outros 561 arquivos do pacote de ferramentas, considerando o mesmo caminho relativo. Ausência de correspondência nessa referência isolada não prova que um arquivo seja proprietário. A correspondência de todos os componentes nativos continua não demonstrada.
+
+O inventário estrutural está concluído. Não é necessário repetir a mesma varredura. O próximo requisito é uma base de compilação autorizada com fontes correspondentes, dependências identificadas e exclusão de conteúdo de terceiros sem permissão. A reconstrução e os testes de uma distribuição limpa ainda não foram executados. Nenhum relatório privado ou binário foi publicado nesta atualização.
