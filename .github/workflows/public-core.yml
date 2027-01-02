@@ -1,0 +1,35 @@
+name: Public core validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "public-core/**"
+      - ".github/workflows/public-core.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout Lumos
+        uses: actions/checkout@v4
+      - name: Checkout pinned upstream
+        run: |
+          git clone --no-checkout https://github.com/igawa6/peanuts-native.git upstream
+          git -C upstream checkout --detach 6eb10e52955e8094d7b47a8dd2baba91b656f46d
+      - name: Apply source patch and run synthetic tests
+        run: |
+          python3 public-core/prepare.py prepare --source upstream --out lumos-public-source
+          python3 public-core/prepare.py test --source lumos-public-source
+      - name: Android NDK
+        run: |
+          sdkmanager "ndk;28.2.13676358"
+          test -f "$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake"
+      - name: Compile generic Android ARM64 host
+        run: |
+          python3 public-core/prepare.py build --source lumos-public-source --ndk "$ANDROID_HOME/ndk/28.2.13676358" --out lumos-public-build --jobs 4
+      # No APK, private files, game assets, or binary releases are uploaded.
