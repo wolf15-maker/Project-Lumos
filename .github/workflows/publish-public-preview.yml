@@ -15,8 +15,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SOURCE_RUN: '53250737862'
-      SOURCE_SHA: '2dc8b5b69ceb824a0205a17e34e82a5d71326658'
+      SOURCE_RUN: '53251056702'
+      SOURCE_SHA: 'aafe693df54e94fb52abcf72308e890d276cb4b4'
       RELEASE_TAG: v1.1.1-public.1
     steps:
       - name: Wait for the exact approved build
