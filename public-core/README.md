@@ -30,7 +30,7 @@ O caminho do NDK deve ser configurado no seu ambiente. O script recusa fontes di
 
 ## Testes realizados
 
-A aplicação do patch sobre os sete arquivos originais exatos passou. Os testes C locais emulam a interface de Vulkan para verificar a lógica do cache de views (não executam a GPU real), mais a equivalência NVN1 e o marcador SDK. Veja [TESTS.txt](TESTS.txt). A compilação com NDK, o funcionamento em Android e o desempenho não foram validados. Não distribua esta prévia como release estável.
+A aplicação do patch sobre os sete arquivos originais exatos passou. Os testes C locais emulam a interface de Vulkan para verificar a lógica do cache de views (não executam a GPU real), mais a equivalência NVN1 e o marcador SDK. Veja [TESTS.txt](TESTS.txt). A compilação com NDK r28c foi concluída no [GitHub Actions, execução 2](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53249774048): `PUBLIC_CORE_BUILD_PASS`, SHA-256 do libnxhost.so `ed27ef396a9d0b97c26e1d1767fafd1f253a963679f74d1ef96a25ca3839fd5b`. O funcionamento em Android e o desempenho ainda não foram validados. Não distribua esta prévia como release estável.
 
 ## Licenças
 
