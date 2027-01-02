@@ -14,6 +14,10 @@ Projeto experimental para Android ARM64.
 
 **Estado da publicação:** registro público da versão candidata, sem disponibilização do APK. O aviso de licenças embutido no aplicativo identifica componentes GPL-3.0-or-later e exige o código-fonte completo correspondente para distribuição. A publicação do binário depende da conclusão dessa etapa e da verificação dos arquivos específicos de jogos. Nenhuma chave privada ou arquivo de jogo é publicado por este registro.
 
+## Núcleo público 1.1.1 — código-fonte experimental
+
+A [prévia pública do núcleo](public-core/README.md) contém um patch de sete arquivos sobre a revisão upstream fixada, o script de preparação/compilação do host Android ARM64 genérico e [testes sintéticos executados](public-core/TESTS.txt). As otimizações adaptativas de views Vulkan e a restrição NVN ao Switch original estão contempladas. Não é um APK; a compilação NDK e a execução no dispositivo ainda precisam ser validadas. O APK privado permanece inalterado.
+
 ## Host079 — referência de desempenho
 
 O módulo original da GPU virtual adaptativa e os testes sintéticos do Host079 estão disponíveis em [optimizations/host079](optimizations/host079/README.md). A média observada em cenas pesadas foi 29,75 FPS no dispositivo de referência, sem garantia de estabilidade universal. Trata-se de código de otimização e documentação, não de uma release do APK completo. A edição Community permanece separada.
