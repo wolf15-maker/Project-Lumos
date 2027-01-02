@@ -2,6 +2,16 @@
 
 Projeto experimental para Android ARM64.
 
+## Project Lumos Public 1.1.1 — APK reduzido (recomendado)
+
+**[Baixar Project-Lumos-Public-1.1.1.apk e SHA256SUMS](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53252164215/artifacts/18446428119)** (ZIP; login no GitHub, retenção de 90 dias).
+
+- Tamanho: 9817610 bytes (antes 109964730 bytes), redução de 91,1%.
+- SHA-256: `1cde0e8c707b0bbbc360580ed093b291957828637d7c5eb1e09f428a8e668095`.
+- [Validação aprovada](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53252164215): os segmentos de programa e bytes de todas as seções ELF alocadas das três bibliotecas são idênticos ao APK público anterior; manifesto, DEX e recursos originais preservados. Apenas símbolos internos de depuração/desnecessários removidos, nota de origem adicionada e APK alinhado e assinado novamente.
+- A edição continua experimental e ainda não foi testada em execução num dispositivo. A nova assinatura temporária não atualiza a prévia pública anterior sem desinstalá-la; preserve seus dados antes. Não desinstale a edição privada.
+- [Código de empacotamento](public-packaging/slim_apk.py); o APK anterior permanece disponível abaixo para comparação.
+
 ## Project Lumos Public 1.1.1 — APK experimental
 
 **[Baixar o APK e SHA256SUMS (GitHub Actions)](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53251056702/artifacts/18446683008)** (ZIP, requer login no GitHub; artefato válido por 90 dias).
