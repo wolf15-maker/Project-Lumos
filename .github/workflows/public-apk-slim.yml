@@ -1,0 +1,92 @@
+name: Public Android APK - slim
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "public-packaging/**"
+      - ".github/workflows/public-apk-slim.yml"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  slim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download verified public APK
+        run: |
+          gh run download 53251056702 --name Project-Lumos-Public-1.1.1 --dir input
+          (cd input && sha256sum -c SHA256SUMS)
+          echo "3baef952af18c0d89dd336fb34b9fcba781cb63f98b1b00ef1f298014ff840fc  input/Project-Lumos-Public-1.1.1.apk" | sha256sum --check
+      - name: Android tools
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$RUNNER_TEMP/lumos-sdk}}"
+          mkdir -p "$sdk"
+          if [ ! -x "$sdk/build-tools/35.0.0/apksigner" ]; then
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$manager" ]; then
+              zip="$RUNNER_TEMP/android-cmdline.zip"
+              curl --fail --location --retry 3 --output "$zip" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+              echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  $zip" | sha256sum --check
+              unzip -q "$zip" -d "$RUNNER_TEMP/lumos-cmdline"
+              mkdir -p "$sdk/cmdline-tools"
+              mv "$RUNNER_TEMP/lumos-cmdline/cmdline-tools" "$sdk/cmdline-tools/12.0"
+              manager="$sdk/cmdline-tools/12.0/bin/sdkmanager"
+            fi
+            set +o pipefail
+            yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null
+            set -o pipefail
+            "$manager" --sdk_root="$sdk" "build-tools;35.0.0"
+          fi
+          ndk="$sdk/ndk/28.2.13676358"
+          if [ ! -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" ]; then
+            ndk="$RUNNER_TEMP/android-ndk-r28c"
+            zip="$RUNNER_TEMP/android-ndk-r28c-linux.zip"
+            curl --fail --location --retry 3 --output "$zip" https://dl.google.com/android/repository/android-ndk-r28c-linux.zip
+            echo "a7b54a5de87fecd125a17d54f73c446199e72a64  $zip" | sha1sum --check
+            unzip -q "$zip" -d "$RUNNER_TEMP"
+          fi
+          echo "BT=$sdk/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "STRIP=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" >> "$GITHUB_ENV"
+      - name: Strip debug symbols and preserve loaded ELF bytes
+        run: |
+          mkdir -p output
+          "$BT/apksigner" verify --verbose input/Project-Lumos-Public-1.1.1.apk
+          python3 public-packaging/slim_apk.py input/Project-Lumos-Public-1.1.1.apk output/unsigned.apk --strip "$STRIP" --packaging-commit "$GITHUB_SHA"
+          "$BT/zipalign" -P 16 -f 4 output/unsigned.apk output/aligned.apk
+          key="$RUNNER_TEMP/lumos-slim-preview.p12"
+          keytool -genkeypair -noprompt -keystore "$key" -storetype PKCS12 -storepass android -keypass android -alias lumospreview -keyalg RSA -keysize 3072 -validity 365 -dname "CN=Project Lumos Public Slim Preview"
+          "$BT/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-pass pass:android --key-pass pass:android --out output/Project-Lumos-Public-1.1.1.apk output/aligned.apk
+          rm -f "$key"
+          "$BT/apksigner" verify --verbose --print-certs output/Project-Lumos-Public-1.1.1.apk
+          "$BT/zipalign" -c -P 16 4 output/Project-Lumos-Public-1.1.1.apk
+          "$BT/aapt2" dump badging output/Project-Lumos-Public-1.1.1.apk > output/badging.txt
+          grep -F "package: name='org.projectlumos.publicedition' versionCode='1' versionName='1.1.1-public.1'" output/badging.txt
+          python3 - <<'PY'
+          import hashlib, zipfile
+          from pathlib import Path
+          p=Path("output/Project-Lumos-Public-1.1.1.apk")
+          with zipfile.ZipFile(p) as z, zipfile.ZipFile("output/unsigned.apk") as u:
+              assert z.testzip() is None
+              assert all(z.read(n)==u.read(n) for n in u.namelist())
+          h=hashlib.sha256(p.read_bytes()).hexdigest()
+          Path("output/SHA256SUMS").write_text(h+"  "+p.name+"\n")
+          print("SLIM_APK_PASS",p.stat().st_size,h)
+          print("UNDER_60_MB",p.stat().st_size<60_000_000)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Project-Lumos-Public-1.1.1-Slim
+          path: |
+            output/Project-Lumos-Public-1.1.1.apk
+            output/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90
