@@ -2,6 +2,18 @@
 
 Projeto experimental para Android ARM64.
 
+## Project Lumos 1.1.1 — candidato de atualização
+
+- Arquivo: `Project-Lumos-1.1.1.apk`
+- Android ARM64; pacote `org.projectlumos.android`.
+- Version name: 1.1.1; version code: 17.
+- Tamanho: 53.074.508 bytes.
+- SHA-256: `010b9a1c7367686948a40eaf80a1902ec373d9ee0c49fa73daadda49fcda5721`.
+- Validação: integridade ZIP, assinatura APK v3 e digest de conteúdo conferidos. A atualização altera apenas versionName e versionCode no manifesto, além da assinatura regenerada; o motor e os demais arquivos não foram alterados.
+- Desempenho e estabilidade desta versão não foram validados em execução.
+
+**Estado da publicação:** registro público da versão candidata, sem disponibilização do APK. O aviso de licenças embutido no aplicativo identifica componentes GPL-3.0-or-later e exige o código-fonte completo correspondente para distribuição. A publicação do binário depende da conclusão dessa etapa e da verificação dos arquivos específicos de jogos. Nenhuma chave privada ou arquivo de jogo é publicado por este registro.
+
 ## Host079 — referência de desempenho
 
 O módulo original da GPU virtual adaptativa e os testes sintéticos do Host079 estão disponíveis em [optimizations/host079](optimizations/host079/README.md). A média observada em cenas pesadas foi 29,75 FPS no dispositivo de referência, sem garantia de estabilidade universal. Trata-se de código de otimização e documentação, não de uma release do APK completo. A edição Community permanece separada.
