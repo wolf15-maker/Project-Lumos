@@ -16,7 +16,7 @@ Projeto experimental para Android ARM64.
 
 ## Núcleo público 1.1.1 — código-fonte experimental
 
-A [prévia pública do núcleo](public-core/README.md) contém um patch de sete arquivos sobre a revisão upstream fixada, o script de preparação/compilação do host Android ARM64 genérico e [testes sintéticos executados](public-core/TESTS.txt). As otimizações adaptativas de views Vulkan e a restrição NVN ao Switch original estão contempladas. Não é um APK; a compilação NDK e a execução no dispositivo ainda precisam ser validadas. O APK privado permanece inalterado.
+A [prévia pública do núcleo](public-core/README.md) contém um patch de sete arquivos sobre a revisão upstream fixada, o script de preparação/compilação do host Android ARM64 genérico e [testes sintéticos executados](public-core/TESTS.txt). As otimizações adaptativas de views Vulkan e a restrição NVN ao Switch original estão contempladas. A [compilação NDK do núcleo ARM64 passou](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53249774048). Não é um APK; a execução no dispositivo ainda precisa ser validada. O APK privado permanece inalterado.
 
 ## Host079 — referência de desempenho
 
