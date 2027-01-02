@@ -1,0 +1,75 @@
+name: Public Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "public-launcher/**"
+      - ".github/workflows/public-apk.yml"
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Checkout and test the pinned host
+        run: |
+          git clone --no-checkout https://github.com/igawa6/peanuts-native.git upstream
+          git -C upstream checkout --detach 6eb10e52955e8094d7b47a8dd2baba91b656f46d
+          python3 public-core/prepare.py prepare --source upstream --out lumos-public-source
+          python3 public-core/prepare.py test --source lumos-public-source
+      - name: Android NDK
+        run: |
+          ndk="$RUNNER_TEMP/android-ndk-r28c"
+          if [ -n "${ANDROID_HOME:-}" ] && [ -f "$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" ]; then
+            ndk="$ANDROID_HOME/ndk/28.2.13676358"
+          else
+            zip="$RUNNER_TEMP/android-ndk-r28c-linux.zip"
+            curl --fail --location --retry 3 --output "$zip" https://dl.google.com/android/repository/android-ndk-r28c-linux.zip
+            echo "a7b54a5de87fecd125a17d54f73c446199e72a64  $zip" | sha1sum --check
+            unzip -q "$zip" -d "$RUNNER_TEMP"
+          fi
+          test -f "$ndk/build/cmake/android.toolchain.cmake"
+          echo "LUMOS_NDK=$ndk" >> "$GITHUB_ENV"
+      - name: Android SDK
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$RUNNER_TEMP/lumos-sdk}}"
+          mkdir -p "$sdk"
+          if [ ! -f "$sdk/platforms/android-35/android.jar" ] || [ ! -x "$sdk/build-tools/35.0.0/aapt2" ]; then
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$manager" ]; then
+              zip="$RUNNER_TEMP/android-cmdline.zip"
+              curl --fail --location --retry 3 --output "$zip" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+              echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  $zip" | sha256sum --check
+              unzip -q "$zip" -d "$RUNNER_TEMP/lumos-cmdline"
+              mkdir -p "$sdk/cmdline-tools"
+              mv "$RUNNER_TEMP/lumos-cmdline/cmdline-tools" "$sdk/cmdline-tools/12.0"
+              manager="$sdk/cmdline-tools/12.0/bin/sdkmanager"
+            fi
+            set +o pipefail
+            yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null
+            set -o pipefail
+            "$manager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          test -f "$sdk/platforms/android-35/android.jar"
+          test -x "$sdk/build-tools/35.0.0/aapt2"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+      - name: Compile public Android host
+        run: python3 public-core/prepare.py build --source lumos-public-source --ndk "$LUMOS_NDK" --out lumos-public-build --jobs 4
+      - name: Build and validate public APK
+        run: bash public-launcher/build.sh lumos-public-source lumos-public-build "$LUMOS_NDK" public-apk-build
+      - name: Upload only public APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Lumos-Public-1.1.1
+          path: |
+            public-apk-build/Project-Lumos-Public-1.1.1.apk
+            public-apk-build/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90
