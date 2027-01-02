@@ -1,0 +1,42 @@
+{
+  "upstream": "https://github.com/igawa6/peanuts-native.git",
+  "commit": "6eb10e52955e8094d7b47a8dd2baba91b656f46d",
+  "files": {
+    "dm/gfx/nvn/hle_nvn.c": {
+      "before_sha256": "879d6971bc58651f440ecc095f8d060b54cc8e3f09cb065a867b15ec2c143f25",
+      "after_sha256": "e7431f8be847b504d0d52e7e4da5a93682928711c1e8241ca9eb8159cf0180ed",
+      "upstream_blob": "88bd507383ec1062488cc8bfeab4fe5cdd30b977"
+    },
+    "dm/gfx/vk_android/vka.h": {
+      "before_sha256": "9d14649c4034c6ee6690f1ae410c387318c48a77c9914a06bbc418567a38c221",
+      "after_sha256": "8c2840c563a12699aed20cb179da9d6d516b2a4213afacb3f61ebc17131f9f30",
+      "upstream_blob": "51878456766e014f54bbdee3695d4d1dd5a43aad"
+    },
+    "dm/gfx/vk_android/vka_draw.c": {
+      "before_sha256": "b69fe99b85d2af48436ab85c918cc4fa9ba90396708fa64c1766b728227e3743",
+      "after_sha256": "e50364cc2ba97afecba68ad4ec7affd29e211d480204eb47d5391ab4e35e6855",
+      "upstream_blob": "7ffeb88441c7f4af5a2eba65c1b2ed90200d15ce"
+    },
+    "dm/gfx/vk_android/vka_gkey.h": {
+      "before_sha256": "1ef6e315f2a614be9d659cdcccd52dd207a578d32c5692fa7b6904be496768dd",
+      "after_sha256": "a4b2bd6db2a04487bbae300c2fea31f456327183b861b81d4107c58343bee06b",
+      "upstream_blob": "af56000df305e6f6b335db8467168510956babad"
+    },
+    "dm/gfx/vk_android/vka_pso.c": {
+      "before_sha256": "56f3c3af12092e0f89eb389ce8f53245e27839225e2230327cf04456114a1675",
+      "after_sha256": "af5b9f884ff0a9754b16125251e2b688cfcf8b78a37a68e9551f791ed3ad5788",
+      "upstream_blob": "c73b1bab6d7e096410fce2e6568b0630e1a56b81"
+    },
+    "dm/gfx/vk_android/vka_shader.c": {
+      "before_sha256": "16bf1a3644e18fc5231eaea4ffb633a52cbc276666bc32f29c689db2a243d13f",
+      "after_sha256": "4a174883ac9c87abcf78d62deae1c3c118025fe0df239004893119ec3a95951b",
+      "upstream_blob": "0552013db9fe3424edfdbfa798c53fc49dcf4d16"
+    },
+    "dm/host/loader.c": {
+      "before_sha256": "f265cbc2dc60f3cdd080010379a76133264b9c4c087b610ba43872a1fd9a2062",
+      "after_sha256": "5bc65be81b83790347a22bbf76f3334e5817ce434fcb9767328b27c54b667274",
+      "upstream_blob": "296b8acd4d4aaf59decb2eef8ff47170118c3bec"
+    }
+  },
+  "patch_sha256": "3e2c56c55cfb76da624fcccdb9cf319994037544e6ee56cff3af5fde053d3e95"
+}
