@@ -1,0 +1,808 @@
+--- a/dm/gfx/nvn/hle_nvn.c
++++ b/dm/gfx/nvn/hle_nvn.c
+@@ -125,7 +125,7 @@
+ NVN(nvnDeviceInitialize, NVNboolean, NVNdevice *d, const NVNdeviceBuilder *b) {
+     dev_t_ *o = (dev_t_ *)d; memset(o, 0, sizeof *o);
+     o->magic = MAGIC('D', 'E', 'V', 0); o->flags = ((const dev_builder_t *)b)->flags;
+-    nvn_gob_switch2 = dm_sdk_ounce();   // the Switch 2's order inside a GOB, for the textures the game tiled itself (nvn_deswizzle.h)
++    nvn_gob_switch2 = 0;   // the Switch 2's order inside a GOB, for the textures the game tiled itself (nvn_deswizzle.h)
+     o->origin = NVN_WINDOW_ORIGIN_MODE_LOWER_LEFT; mtl_set_origin_lower_left(1);   // NVN's default; every game so far switched to upper-left right away, Link's Awakening keeps it
+     mtl_set_depth_zero(0);   // NVN's default depth mode: near = -w (GL)
+     OLOG("DeviceInitialize %p flags=%#x", (void *)d, o->flags);
+@@ -157,31 +157,6 @@
+     [0x55] = 262144, [0x56] = 4096, [0x57] = 1, [0x58] = 4, [0x59] = 2, [0x5A] = 0, [0x5B] = 4096, [0x5C] = 16384,
+     [0x5D] = 4096, [0x5E] = 128, [0x5F] = 4096,
+ };
+-// The Switch 2's values: NVN2 compiled into the game's own sdk answers from constants (Donkey Kong Bananza, sdk 20.5.19: the switch at sdk+0x5d9960 and its table lookup
+-// sdk+0x5c0a20, read statically; the switch's own constants, among them the versions, are read from the game's sdk at run time, dm_sdk_nvn2_item, and this table has the newest seen, SDK 21.4.4's).
+-// The item numbers are NVN's: API 231.39 at 0 / 1 and GPU code 201.0-201.20 at 0x2E-0x31 (0xc9 = the version of its shaders' control sections).
+-// Ampere differs from the X1 in: 32 vertex bindings and attributes (the host keeps 16, all its tables hold), 1,024 compute threads, an unbounded dispatch width, 16 texture
+-// levels, 16 KB scratch granularity, 2 KB shader code padding, 32 separate sampler bindings, and items up to 0xA9. DEVINFO_RT: items NVN2 reads from the device's own GPU
+-// description at run time (scratch scale factors, L2 size, layers, texture sizes, linear stride alignment, pool page size, …), not knowable from the binary: these keep the X1 table's
+-// value below 0x60, and above it answer 0 with a red line as before
+-enum { DEVINFO_RT = -1 };
+-static const int g_devinfo2[] = {
+-    [0x00] = 231, [0x01] = 39, [0x02] = 14, [0x03] = 65536, [0x04] = 256, [0x05] = 8, [0x06] = 16 /* NVN2 32 */, [0x07] = 4, [0x08] = 16, [0x09] = 32, [0x0A] = 16, [0x0B] = 4,
+-    [0x0C] = 4, [0x0D] = 4, [0x0E] = 16 /* NVN2 32 */, [0x0F] = 32, [0x10] = 32, [0x11] = 256, [0x12] = 256, [0x13] = 4, [0x14] = 8, [0x15] = 512, [0x16] = 256, [0x17] = DEVINFO_RT,
+-    [0x18] = DEVINFO_RT, [0x19] = 4096, [0x1A] = 16384, [0x1B] = 16, [0x1C] = 1024, [0x1D] = 1024, [0x1E] = 64, [0x1F] = 1024, [0x20] = 2147483647, [0x21] = 65535, [0x22] = 65535,
+-    [0x23] = 8, [0x24] = 1048576, [0x25] = 4096, [0x26] = 16, [0x27] = 4096, [0x28] = 1, [0x29] = 1, [0x2A] = 1, [0x2B] = DEVINFO_RT, [0x2C] = 16, [0x2D] = DEVINFO_RT,
+-    [0x2E] = 201, [0x2F] = 201, [0x30] = 20, [0x31] = 0, [0x32] = 1, [0x33] = 8, [0x34] = 8, [0x35] = 4, [0x36] = 32, [0x37] = DEVINFO_RT, [0x38] = DEVINFO_RT, [0x39] = 128,
+-    [0x3A] = DEVINFO_RT, [0x3B] = 1, [0x3C] = 4, [0x3D] = DEVINFO_RT, [0x3E] = DEVINFO_RT, [0x3F] = DEVINFO_RT, [0x40] = DEVINFO_RT, [0x41] = DEVINFO_RT, [0x42] = 1, [0x43] = 1,
+-    [0x44] = 1, [0x45] = 1, [0x46] = 5, [0x47] = 1, [0x48] = 1, [0x49] = 1, [0x4A] = 1, [0x4B] = 1, [0x4C] = 1, [0x4D] = 16, [0x4E] = 2048, [0x4F] = 32, [0x50] = 4096,
+-    [0x51] = 65536, [0x52] = 65536, [0x53] = 256, [0x54] = 16384, [0x55] = 262144, [0x56] = 4096, [0x57] = 1, [0x58] = 4, [0x59] = 2, [0x5A] = 0, [0x5B] = 4096, [0x5C] = 16384,
+-    [0x5D] = 4096, [0x5E] = 128, [0x5F] = 32, [0x60] = 65535, [0x61] = 1, [0x62] = DEVINFO_RT, [0x63] = 256, [0x64] = 16, [0x65] = 65535, [0x66] = 65535, [0x67] = 256,
+-    [0x68] = 1, [0x69] = 16, [0x6A] = 16, [0x6B] = 16, [0x6C] = 1, [0x6D] = 1, [0x6E] = 1, [0x6F] = 256, [0x70] = 0, [0x71] = 16, [0x72] = 8, [0x73] = 16, [0x74] = 32,
+-    [0x75] = 31, [0x76] = 536870912, [0x77] = 16777216, [0x78] = 16777216, [0x79] = 1073741824, [0x7A] = 32, [0x7B] = 1, [0x7C] = 64, [0x7D] = DEVINFO_RT, [0x7E] = 1,
+-    [0x7F] = 2147483647, [0x80] = 32, [0x81] = 32, [0x82] = 4194303, [0x83] = 512, [0x84] = 256, [0x85] = 32, [0x86] = 16383, [0x87] = DEVINFO_RT, [0x88] = 8, [0x89] = 0,
+-    [0x8A] = 0, [0x8B] = 4, [0x8C] = 256, [0x8D] = 16, [0x8E] = 0, [0x8F] = 1, [0x90] = 31, [0x91] = 0, [0x92] = 64, [0x93] = 1, [0x94] = 58368, [0x95] = 24576, [0x96] = 0,
+-    [0x97] = 256, [0x98] = 262144, [0x99] = DEVINFO_RT, [0x9A] = DEVINFO_RT, [0x9B] = 0, [0x9C] = 201, [0x9D] = 14, [0x9E] = 201, [0x9F] = 20, [0xA0] = 163840, [0xA1] = 8,
+-    [0xA2] = 4, [0xA3] = 256, [0xA4] = 256, [0xA5] = 4, [0xA6] = 65536, [0xA7] = 201, [0xA8] = 5, [0xA9] = 1,
+-};
+ // The NVN API version the game's own driver would report follows its SDK: games check it and create no device on a mismatch. SDK 10 and older are API 53 (Super Mario 3D World 10.4,
+ // Age of Calamity 9.6, Link's Awakening 8, Odyssey 7.3, Three Houses 6.5); SDK 11 and later take 55.15
+ __attribute__((weak)) int dm_sdk_major(void) { return 0; }   // loader.c; graphics unit tests have no loader
+@@ -199,12 +174,10 @@
+     return;
+ #endif
+ #endif
+-    // The Switch 2's NVN2 is API 231, and its minor moves with the SDK: the game's sdk holds the answer of its own driver (dm_sdk_nvn2_item). Games require it and create their graphics system
+-    // only then: Donkey Kong Bananza (SDK 20.5.19) major == 231 and minor >= 30 (main+0x5c61a4), Splatoon Raiders (SDK 21.4.4) minor >= 39 (main+0x31b86b0)
+     int m = dm_sdk_major();
+-    if (dm_sdk_ounce()) { api[0] = 231; if (!dm_sdk_nvn2_item(1, &api[1])) api[1] = g_devinfo2[1]; }
+-    else { api[0] = DM_SDK_OLD(m) ? 53 : g_devinfo[0]; api[1] = DM_SDK_OLD(m) ? 313 : g_devinfo[1]; }
+-    LOG("[nvn] device API %d.%d (SDK %d%s)", api[0], api[1], m, dm_sdk_ounce() ? ", Switch 2" : "");
++    api[0] = DM_SDK_OLD(m) ? 53 : g_devinfo[0];
++    api[1] = DM_SDK_OLD(m) ? 313 : g_devinfo[1];
++    LOG("[nvn] device API %d.%d (SDK %d, Switch original)", api[0], api[1], m);
+     // PEANUTS: its #endif moved above, so the SDK check also runs with the generic host
+ }
+ NVN(nvnDeviceGetInteger, void, const NVNdevice *d, NVNdeviceInfo what, int *out) {
+@@ -213,11 +186,7 @@
+     // 0x5F separate sampler binding count and 0x60/0x61 are not in the table measured on SMO: 0x5F is given 4096 per the sampler pool limit, unverified; 0x60/0x61 report a failure and return 0
+     // 0x67 (SDK 19): FINAL FANTASY TACTICS - The Ivalice Chronicles reads it before every program it loads and passes it as the alignment of its copies of the shader's control section and code
+     // (main+0x49800; its allocator raises anything below 8 to 8). Not measured on hardware: 256, the alignment of shader code in a memory pool; the host reads shaders by key, so any value works
+-    if (dm_sdk_ounce() && w < sizeof g_devinfo2 / sizeof *g_devinfo2 && (g_devinfo2[w] != DEVINFO_RT || w >= sizeof g_devinfo / sizeof *g_devinfo)) {
+-        if (g_devinfo2[w] == DEVINFO_RT) { LOG("[RED] nvnDeviceGetInteger item %#x: NVN2 reads it from the GPU at run time, not known here; returning 0", w); *out = 0; return; }
+-        *out = w <= 1 ? 0 : g_devinfo2[w];
+-        if (w > 1) { dm_sdk_nvn2_item(w, out); OLOG("DeviceGetInteger %#x -> %d (NVN2)", w, *out); return; }   // the sdk's own constant where its switch has one: the GPU code versions move with the SDK
+-    } else if (w == 0x67) { *out = 256; return; }
++    if (w == 0x67) { *out = 256; return; }
+     if (w >= sizeof g_devinfo / sizeof *g_devinfo) { LOG("[RED] nvnDeviceGetInteger unknown item %#x, returning 0", w); *out = 0; return; }
+     *out = g_devinfo[w];
+     // 0x2E / 0x30 describe the GPU code the host can translate, not the linked SDK's driver. Precompiled shaders can come from a newer compiler: ASTRAL CHAIN links SDK 6.4 but its
+@@ -997,7 +966,7 @@
+     // Older NVN headers (SDK <= 10, NVN 53) declare NVNsampler as 0x60 bytes and agl hashes bytes 0x08..0x5f to deduplicate sampler pool entries;
+     // newer SDKs (NVN 55+) shrank NVNsampler to 0x30 bytes. Zero the full object for this SDK so trailing bytes never hold stack garbage.
+     int m = dm_sdk_major();   // PEANUTS: NVNsampler layout for agl, #521 (0.1.8)
+-    memset(s, 0, m > 0 && m <= 10 && !dm_sdk_ounce() ? 0x60 : sizeof(NVNsampler));
++    memset(s, 0, m > 0 && m <= 10 ? 0x60 : sizeof(NVNsampler));
+     samp_t *o = (samp_t *)s; o->magic = MAGIC('S', 'M', 'P', 0); o->p = ((const samp_builder_t *)b)->p; return 1;
+ }
+ NVN(nvnSamplerFinalize, void, NVNsampler *s) { ((samp_t *)s)->magic = 0; }
+--- a/dm/gfx/vk_android/vka.h
++++ b/dm/gfx/vk_android/vka.h
+@@ -560,7 +560,7 @@
+ VkShaderModule vka_shader_gs_link_module(vka_shader *gs, vka_shader *vs, vka_shader *fs, int claim);   // with the pixel inputs it does not write added (VK_NULL_HANDLE: none to add)
+ #define VKA_GS_CLAIM_BINDING (DMSH_VK_STAGE_GS * DMSH_VK_STAGE_BINDINGS + DMSH_VK_STAGE_BINDINGS - 1)   // set 0: the claim words of such a shader (the stage's last binding)
+ VkShaderModule vka_shader_fout_module(vka_shader *s, uint32_t umask, uint32_t smask);
+-typedef struct { int variant; uint32_t vin_u, vin_s, fout_u, fout_s; int frz; uint64_t tex_u, tex_s; } vka_texmod_key;   // variant: DMSH_VK_MOD_*; frz: -1 or the folded GL depth
++typedef struct { int variant; uint32_t vin_u, vin_s, fout_u, fout_s; int frz; uint64_t tex_u, tex_s; uint64_t lumos_extra_u, lumos_extra_s; } vka_texmod_key;   // variant: DMSH_VK_MOD_*; frz: -1 or the folded GL depth
+ VkShaderModule vka_shader_tex_module(vka_shader *s, const vka_texmod_key *k);   // that stage module (vin / fout retypes, the fold) with its textures at tex_u / tex_s retyped; VK_NULL_HANDLE = refused (logged)
+ int vka_shader_tex_range(const vka_shader *s);   // the stage's binding range (set 0 bindings range * DMSH_VK_STAGE_BINDINGS + n)
+ int vka_shader_fout_retyped(vka_shader *s, uint32_t umask, uint32_t smask);   // 1 when that module is a rewritten one (not the base module it falls back to)   // the base pixel module with those float outputs as uint / int vectors of their bits (vka_spv_fout_retype), made once per masks
+--- a/dm/gfx/vk_android/vka_draw.c
++++ b/dm/gfx/vk_android/vka_draw.c
+@@ -79,6 +79,8 @@
+ int vka_state_op(vka_dstate *d, uint32_t op, const void *a) {
+     if (!d->inited) vka_dstate_reset(d);
+     if (op != OP_BIND_UBO && op != OP_BIND_UBO_SMALL) { d->bind_gen++; }
++
++    if (op == OP_BIND_UBO_SMALL) { p_bind_buf tmp; const p_bind_buf *b = bind_buf_rec(op, a, &tmp); if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->index >= 0 && b->index < 16) { d->ubo_dirty[b->stage] |= 1u << b->index; d->b.ubo[b->stage][b->index] = (vka_range){b->addr, b->size}; } return 1; }
+     switch (op) {
+     case OP_SET_TEX_POOL: case OP_SET_SAMP_POOL: { int tex = op == OP_SET_TEX_POOL, b = nvn_dpool_base(((const p_set_pool *)a)->pool, tex);
+         if (b != (tex ? d->b.tex_base : d->b.samp_base) && VKA_ENV("DM_VK_SAMP_LOG", 0)) { static _Atomic int n_; if (atomic_fetch_add(&n_, 1) < 40) VLOG("%s pool bound at replay: base %d (was %d)", tex ? "texture" : "sampler", b, tex ? d->b.tex_base : d->b.samp_base); }   // PEANUTS: DM_VK_SAMP_LOG: the first 40 changes of the bound pools
+@@ -1288,7 +1290,20 @@
+ static struct { int valid; uint32_t ref; vka_span s; } g_sm_ref;   // the support buffer with the alpha test's reference (stage_writes)
+ static struct { int valid, alpha; uint32_t ref; float rs0, v; vka_span s; } g_sm_rs;   // PEANUTS: the support buffer with the resolution scale in it (rs_support), kept as g_sm_ref is
+ static int g_drv_memo = 1, g_drv_stamp = 1; static uint64_t g_dm_hit, g_dm_miss, g_dm_stamp;
+-static void drv_memo_reset(void) { for (int st = 0; st < VKA_NSTAGE; st++) for (int b = 0; b < 3; b++) g_dm[st][b].valid = 0; g_gm.valid = 0; g_sm_ref.valid = 0; g_sm_rs.valid = 0; /* PEANUTS: g_sm_rs */ g_drv_memo = VKA_ENV("DM_VK_DRV_MEMO", 1); g_drv_stamp = VKA_ENV("DM_VK_DRV_STAMP", 1); }
++/* NE008.14: history is submission-local, graphics only. Never trust a historical stamp. */
++static typeof(g_dm) g_ne014_other;
++static unsigned char g_ne014_active[VKA_NSTAGE][3];
++static size_t g_ne014_size[2][VKA_NSTAGE][3];
++static int g_ne014_enabled;
++static uint64_t g_ne014_probes, g_ne014_hits, g_ne014_bytes, g_ne014_resets;
++static void drv_memo_reset(void) { for (int st = 0; st < VKA_NSTAGE; st++) for (int b = 0; b < 3; b++) g_dm[st][b].valid = 0; g_gm.valid = 0; g_sm_ref.valid = 0; g_sm_rs.valid = 0; /* PEANUTS: g_sm_rs */ g_drv_memo = VKA_ENV("DM_VK_DRV_MEMO", 1); g_drv_stamp = VKA_ENV("DM_VK_DRV_STAMP", 1);
++    for (int st = 0; st < VKA_NSTAGE; st++) for (int b = 0; b < 3; b++) {
++        g_ne014_other[st][b].valid = 0; g_ne014_active[st][b] = 0;
++        g_ne014_size[0][st][b] = g_ne014_size[1][st][b] = 0;
++    }
++    g_ne014_enabled = VKA_ENV("DM_LUMOS_NE014_DRV_HISTORY", 1) != 0;
++    if (!(++g_ne014_resets & 127) && g_ne014_probes) VLOG("NE008.14 DRV history probes=%llu hits=%llu scratch_bytes_avoided=%llu enabled=%d", (unsigned long long)g_ne014_probes, (unsigned long long)g_ne014_hits, (unsigned long long)g_ne014_bytes, g_ne014_enabled);
++}
+ // What a graphics stage's segment is filled from (vka_bind.c vka_drv_fill), as stamps and values: c0 from the stage's storage buffers, the base instance and the sample
+ // count; c2 from the stage's texture, sampler and image handles (and the pools' bases when the shader reads the pools); the push bank from the pushed constants. The same
+ // key as the memo's: the same bytes, so the draw binds the memo's span without filling the segment and comparing it (DM_VK_DRV_STAMP, live from the next submission,
+@@ -1305,12 +1320,25 @@
+     int bi_ = bank == 0 ? 0 : bank == 2 ? 1 : bank == DMSH_PUSH_BANK ? 2 : -1;
+     if (g_drv_memo && bi_ >= 0 && st != 5 && sz <= DMSH_DRV_SIZE) {
+         static uint8_t tmp[DMSH_DRV_SIZE];
+-        typeof(g_dm[0][0]) *m = &g_dm[st][bi_];
++        unsigned a = g_ne014_enabled ? g_ne014_active[st][bi_] : 0;
++        typeof(g_dm[0][0]) *m = a ? &g_ne014_other[st][bi_] : &g_dm[st][bi_];
++        typeof(g_dm[0][0]) *old = a ? &g_dm[st][bi_] : &g_ne014_other[st][bi_];
+         uint64_t key[3]; drv_key(d, st, bi_, pool, key);
+         if (g_drv_stamp && m->valid && !memcmp(m->k, key, sizeof key)) { g_dm_hit++; g_dm_stamp++; *bi = (VkDescriptorBufferInfo){m->s.buf, m->s.off, sz}; return 1; }
+         vka_drv_fill(&d->b, st, bank, pool, tmp);
+         if (m->valid && !memcmp(m->b, tmp, sz)) { memcpy(m->k, key, sizeof key); g_dm_hit++; *bi = (VkDescriptorBufferInfo){m->s.buf, m->s.off, sz}; return 1; }
++        if (g_ne014_enabled && m->valid && old->valid && g_ne014_size[a ^ 1][st][bi_] == sz) {
++            g_ne014_probes++;
++            if (!memcmp(old->b, tmp, sz)) {
++                memcpy(old->k, key, sizeof key); g_ne014_active[st][bi_] = a ^ 1;
++                g_dm_hit++; g_ne014_hits++; g_ne014_bytes += sz;
++                if (g_ne014_hits == 1) VLOG("NE008.14 DRV first historical hit; scratch_bytes_avoided=%llu", (unsigned long long)g_ne014_bytes);
++                *bi = (VkDescriptorBufferInfo){old->s.buf, old->s.off, sz}; return 1;
++            }
++        }
+         if (!vka_scratch(sz, V.ub_align, &s)) return 0;
++        if (g_ne014_enabled && m->valid) { a ^= 1; m = old; g_ne014_active[st][bi_] = a; }
++        g_ne014_size[a][st][bi_] = sz;
+         memcpy(s.ptr, tmp, sz); memcpy(m->b, tmp, sz); memcpy(m->k, key, sizeof key); m->s = s; m->valid = 1; g_dm_miss++;
+         *bi = (VkDescriptorBufferInfo){s.buf, s.off, sz};
+         return 1;
+@@ -1420,13 +1448,22 @@
+ // A texture or image read by a shader that declares it in another numeric class (float / uint / sint) than the view the game binds: logged once per shader, stage and binding
+ // (the first 64), with the texture. Such a binding is read through a view of the shader's class of the same texel size (vka_tex.c class_twin) unless its module is retyped
+ static void class_note(const vka_shader *sh, int st, const vka_res *r, int tid, int storage) {
+-    static uint64_t seen[4096]; static int nlog;
++    /* Lumos Host052: diagnostic-only cache. A full table must not scan 4096
++       entries per sampled image. Four-way sets keep the same memory budget;
++       an eviction can repeat a diagnostic, never affect a binding or draw. */
++    static uint64_t seen[1024][4];
++    static int nlog;
++    if (nlog >= 64) return;
+     int want = r->dim & DMSH_VK_DIM_SINT ? 2 : r->dim & DMSH_VK_DIM_UINT ? 1 : 0;
+     uint64_t h = (sh->key ^ (uint64_t)st << 56 ^ (uint64_t)r->binding << 40 ^ (uint64_t)want << 38) | 1;
+-    uint32_t s = (uint32_t)(h * 0x9e3779b97f4a7c15ull >> 52);
+-    for (uint32_t n = 0; n < 4096; n++, s = (s + 1) & 4095) { if (seen[s] == h) return; if (!seen[s]) break; }
+-    if (nlog >= 64) return;
+-    seen[s] = h;
++    uint64_t mix = h * 0x9e3779b97f4a7c15ull;
++    uint64_t *set = seen[mix >> 54];
++    unsigned slot = (unsigned)(mix >> 52) & 3u;
++    for (unsigned i = 0; i < 4; i++) {
++        if (set[i] == h) return;
++        if (!set[i]) slot = i;
++    }
++    set[slot] = h;
+     int have = vka_tex_id_class_rec(tid);
+     if (have == want) return;
+     nlog++;
+@@ -1446,20 +1483,315 @@
+ static tbv_ent g_tbv[512]; static uint64_t g_tbv_gen;
+ static unsigned g_tbv_n;   // PEANUTS: views in g_tbv now
+ // PEANUTS: the copies of read-only texel buffers made in the submission being recorded (tbuf_view, VKTB_CPU), and the counts the replay's per-frame line reports
+-typedef struct { uint64_t addr, n, fence, seq; VkFormat f; VkBufferView v; } tbc_ent;
+-static tbc_ent g_tbc[64]; static uint64_t g_tbc_copies, g_tbc_hits, g_tbc_bytes, g_tbv_made, g_tbv_restarts;
++typedef struct { uint64_t addr, n, fence, seq; VkFormat f; uint32_t checked; VkBufferView v; uint64_t checked_at; } tbc_ent;
++/* Host054: four ways per hash bucket, bounded metadata only. A view
++ * belongs to exactly one submission; its destruction remains fence-owned. */
++enum { TBC_SETS = 256, TBC_WAYS = 4, TBC_OPEN_ENTRIES = 4096, TBC_OPEN_PROBES = 16 };
++static tbc_ent g_tbc[TBC_OPEN_ENTRIES];
++static unsigned char g_tbc_next[TBC_SETS];
++static unsigned g_tbc_ways = TBC_WAYS;
++static int g_tbc_open = 1;
++static uint64_t g_tbc_evicted, g_tbc_invalidated;
++static int g_tbc_history_enable = 1;
++static int g_tbc_lazy_map = 1;
++static uint64_t g_tbc_lazy_skips;
++static uint64_t g_vs_reuse, g_vs_create, g_vs_fallback, g_vs_blocked;
++static uint64_t g_vs_reclaimed, g_vs_noentry, g_vs_nospace, g_vs_viewfail;
++static uint64_t g_tbc_memo_hits, g_tbc_memo_checks;
++/* A negative result stays negative while no write record was added.
++ * Fence retirement only removes entries; all inserts and replacement moves
++ * increment the existing 64-bit sequence under the texture mutex.
++ * Snapshot BEFORE the full check: an interleaving write can only cause an
++ * extra check on the next binding, never suppress it.
++ * Each cache entry lives for one submission, so a full 2^64-increment cycle
++ * between checks cannot occur. Ordinary uint64_t rollover changes the epoch.
++ * The first check for every newly copied view always calls the original
++ * predicate, including when the copy's sequence equals the current epoch. */
++static int tbc_history_valid(tbc_ent *c) {
++    if (g_tbc_history_enable) {
++        uint64_t epoch = vka_tex_gw_seq();
++        if (c->checked && c->checked_at == epoch) {
++            ++g_tbc_memo_hits;
++            return 1;
++        }
++        ++g_tbc_memo_checks;
++        int ok = !vka_tex_gw_since(c->addr, c->n, c->seq);
++        c->checked = (uint32_t)ok;
++        c->checked_at = epoch;
++        return ok;
++    }
++    c->checked = 0;
++    ++g_tbc_memo_checks;
++    return !vka_tex_gw_since(c->addr, c->n, c->seq);
++}
++
++static uint64_t g_tbc_copies, g_tbc_hits, g_tbc_bytes, g_tbv_made, g_tbv_restarts;
+ void vka_tbuf_stats(char *b, size_t n, double frames) {   // since the last line
+-    static uint64_t c0, h0, b0, m0, r0;
+-    snprintf(b, n, "texel buffers per frame: %.1f views made in place (table started again %.2f times), %.1f copies of the CPU's bytes (%.2f MB), %.1f bindings of a copy made earlier in the submission",
+-             (g_tbv_made - m0) / frames, (g_tbv_restarts - r0) / frames, (g_tbc_copies - c0) / frames, (g_tbc_bytes - b0) / frames / 1e6, (g_tbc_hits - h0) / frames);
+-    c0 = g_tbc_copies; h0 = g_tbc_hits; b0 = g_tbc_bytes; m0 = g_tbv_made; r0 = g_tbv_restarts;
++    static uint64_t c0, h0, b0, m0, r0, mh0, mc0, e0, i0, ls0, vr0, vc0, vf0, vb0, vrm0, ve0, vs0, vfail0;
++    snprintf(b, n, "texel buffers per frame: %.1f views made in place (table started again %.2f times), %.1f copies of the CPU's bytes (%.2f MB), %.1f bindings of a copy made earlier in the submission; history memo %.1f skipped / %.1f full checks; cache open=%d, %.1f evictions / %.1f invalidations; lazy map %.1f avoided/frame; vGPU view reused %.1f new %.1f fallback %.1f blocked slots %.1f/frame; recycled %.1f full entries %.1f no space %.1f view failures %.1f/frame",
++             (g_tbv_made - m0) / frames, (g_tbv_restarts - r0) / frames, (g_tbc_copies - c0) / frames, (g_tbc_bytes - b0) / frames / 1e6, (g_tbc_hits - h0) / frames, (g_tbc_memo_hits - mh0) / frames, (g_tbc_memo_checks - mc0) / frames, g_tbc_open, (g_tbc_evicted - e0) / frames, (g_tbc_invalidated - i0) / frames, (g_tbc_lazy_skips - ls0) / frames, (g_vs_reuse - vr0) / frames, (g_vs_create - vc0) / frames, (g_vs_fallback - vf0) / frames, (g_vs_blocked - vb0) / frames, (g_vs_reclaimed - vrm0) / frames, (g_vs_noentry - ve0) / frames, (g_vs_nospace - vs0) / frames, (g_vs_viewfail - vfail0) / frames);
++    c0 = g_tbc_copies; h0 = g_tbc_hits; b0 = g_tbc_bytes; m0 = g_tbv_made; r0 = g_tbv_restarts; mh0 = g_tbc_memo_hits; mc0 = g_tbc_memo_checks; e0 = g_tbc_evicted; i0 = g_tbc_invalidated; ls0 = g_tbc_lazy_skips; vr0 = g_vs_reuse; vc0 = g_vs_create; vf0 = g_vs_fallback; vb0 = g_vs_blocked; vrm0 = g_vs_reclaimed; ve0 = g_vs_noentry; vs0 = g_vs_nospace; vfail0 = g_vs_viewfail;
+ }
+ // PEANUTS: the copies are forgotten at each submission's start (vka_draw_sub_begin). They were matched by vka_fence_last() + 1 alone, which is not the submission being
+ // recorded when the worker has reserved the fences of several submissions ahead (Hogwarts Legacy: three a frame, all reserved before the first is recorded): a copy made
+ // in the frame's first submission was bound again in its second and third, after its scratch memory had retired with the first one's fence and been handed out again.
+ // Whatever a later draw's uniform data put there was read as the light grid or the GPU scene's instance data: plants, grass and ground black for single frames
+ static uint64_t g_tbc_sub;   // the submissions recorded so far (vka_tbuf_copy_live)
+-static void tbc_reset(void) { g_tbc_sub++; memset(g_tbc, 0, sizeof g_tbc); }
++/* Host079: virtual GPU arena with retirement-gated cold-view reclamation.
++ * Preserve the original CPU snapshot semantics; recycle Vulkan descriptors
++ * only after host AND physical timeline retirement. No additional device
++ * memory, no new waits, no reuse within the active submission. */
++enum { VS_BYTES = 2u << 20, VS_GROUPS = 1024, VS_ENTRIES = 384,
++       VS_MAX_RANGE = 64u << 10, VS_COLD = 4, VS_PERIOD = 4 };
++typedef struct {
++    VkDeviceSize off, span, size;
++    VkBufferView view;
++    uint64_t touched;
++    VkFormat fmt;
++    unsigned next;
++} vs_entry;
++typedef struct {
++    VkDeviceSize size;
++    VkFormat fmt;
++    unsigned head, next;
++    uint64_t epoch;
++} vs_group;
++typedef struct { VkDeviceSize off, len; } vs_span;
++typedef struct {
++    VkBuffer buf; VkDeviceMemory mem; uint8_t *ptr;
++    VkDeviceSize used, alignment;
++    uint64_t seen, fence, cycle;
++    int active, failed, pressure;
++    unsigned count, nf;
++    vs_entry e[VS_ENTRIES];
++    vs_group g[VS_GROUPS];
++    vs_span free_span[VS_ENTRIES+1];
++} vs_arena;
++static vs_arena g_vs[NSLOT];
++static int g_vs_on = 1, g_vs_wrap;
++static int vs_make(vs_arena *p) {
++    VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
++        .size = VS_BYTES, .usage = VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT,
++        .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
++    VkBuffer b = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE;
++    void *map = NULL;
++    if (vk.vkCreateBuffer(V.dev, &bi, NULL, &b)) goto fail;
++    VkMemoryRequirements req;
++    vk.vkGetBufferMemoryRequirements(V.dev, b, &req);
++    /* Keep the actual allocation budget bounded even on unusual drivers. */
++    if (req.size < VS_BYTES || req.size > (3u << 20)) goto fail;
++    VkMemoryPropertyFlags hv = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++                               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++    uint32_t type = vka_mem_type(req.memoryTypeBits, hv | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, 0);
++    if (type == UINT32_MAX) type = vka_mem_type(req.memoryTypeBits, hv, 0);
++    if (type == UINT32_MAX) goto fail;
++    VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
++        .allocationSize = req.size, .memoryTypeIndex = type};
++    if (vk.vkAllocateMemory(V.dev, &ai, NULL, &m)) goto fail;
++    if (vk.vkBindBufferMemory(V.dev, b, m, 0)) goto fail;
++    if (vk.vkMapMemory(V.dev, m, 0, VK_WHOLE_SIZE, 0, &map) || !map) goto fail;
++    p->buf = b; p->mem = m; p->ptr = map;
++    p->nf = 1; p->free_span[0] = (vs_span){0, VS_BYTES};
++    vka_mem_grew(req.size);
++    return 1;
++fail:
++    if (map) vk.vkUnmapMemory(V.dev, m);
++    if (b) vk.vkDestroyBuffer(V.dev, b, NULL);
++    if (m) vk.vkFreeMemory(V.dev, m, NULL);
++    p->failed = 1;
++    return 0;
++}
++/* A lookup alone never inserts a group. Capacity/driver failures cannot
++ * leave permanent empty hash entries. The full bounded probe guarantees
++ * rebuilding at most 384 keys into 1024 slots even with collisions. */
++static vs_group *vs_group_for(vs_arena *p, VkDeviceSize n, VkFormat f) {
++    uint64_t h = n ^ ((uint64_t)(uint32_t)f << 32);
++    h ^= h >> 30; h *= UINT64_C(0xbf58476d1ce4e5b9);
++    h ^= h >> 27; h *= UINT64_C(0x94d049bb133111eb);
++    h ^= h >> 31;
++    for (unsigned i = 0; i < VS_GROUPS; ++i) {
++        vs_group *g = &p->g[((unsigned)h + i) & (VS_GROUPS - 1)];
++        if (!g->size || (g->size == n && g->fmt == f)) return g;
++    }
++    return NULL;
++}
++static int vs_order(const void *a, const void *b) {
++    VkDeviceSize x=((const vs_entry *)a)->off, y=((const vs_entry *)b)->off;
++    return (x > y) - (x < y);
++}
++/* Called exclusively for a fresh, retired arena; never during reuse
++ * within the same submission. Keep hot handles and their storage. */
++static void vs_reclaim(vs_arena *p) {
++    if (!p->pressure || p->cycle % VS_PERIOD || !vk.vkDestroyBufferView) return;
++    p->pressure = 0;
++    unsigned kept=0;
++    for (unsigned i=0;i<p->count;++i) {
++        vs_entry *e=&p->e[i];
++        if (p->cycle - e->touched >= VS_COLD) {
++            vk.vkDestroyBufferView(V.dev, e->view, NULL);
++            ++g_vs_reclaimed;
++        } else {
++            if (kept!=i) p->e[kept]=*e;
++            ++kept;
++        }
++    }
++    if (kept==p->count) return;
++    p->count=kept;
++    qsort(p->e,kept,sizeof p->e[0],vs_order);
++    memset(p->g,0,sizeof p->g);
++    p->nf=0; p->used=0;
++    VkDeviceSize pos=0;
++    for (unsigned i=0;i<kept;++i) {
++        vs_entry *e=&p->e[i];
++        /* This invariant is ensured by the allocation path; fail closed
++         * instead of returning an overlapping span if it is ever broken. */
++        if (e->off<pos || e->off>VS_BYTES || e->span>VS_BYTES-e->off) {
++            p->failed=1; return;
++        }
++        if (e->off>pos) p->free_span[p->nf++]=(vs_span){pos,e->off-pos};
++        pos=e->off+e->span; p->used+=e->span;
++        vs_group *g=vs_group_for(p,e->size,e->fmt);
++        if (!g) { p->failed=1; return; }
++        g->size=e->size; g->fmt=e->fmt;
++        e->next=g->head; g->head=i+1;
++    }
++    if (pos<VS_BYTES) p->free_span[p->nf++]=(vs_span){pos,VS_BYTES-pos};
++}
++static int vs_begin(vs_arena *p) {
++    if (p->seen == g_tbc_sub) return p->active;
++    p->seen = g_tbc_sub; p->active = 0;
++    if (p->failed || vka_hung() || !V.tl || !vk.vkGetSemaphoreCounterValue) return 0;
++    if (p->fence) {
++        uint64_t real = 0;
++        if (vka_done() < p->fence ||
++            vk.vkGetSemaphoreCounterValue(V.dev, V.tl, &real) || real < p->fence) {
++            ++g_vs_blocked; return 0;
++        }
++    }
++    if (!p->buf && !vs_make(p)) return 0;
++    if (++p->cycle==0) {p->failed=1; return 0;}
++    vs_reclaim(p);
++    p->active = !p->failed;
++    return p->active;
++}
++/* Best fit among the bounded free gaps, only on new view creation.
++ * All spans are aligned to the immutable per-device alignment. */
++static int vs_gap(vs_arena *p,VkDeviceSize span) {
++    int best=-1;
++    for (unsigned i=0;i<p->nf;++i) {
++        VkDeviceSize len=p->free_span[i].len;
++        if (span<=len && (best<0 || len<p->free_span[best].len)) {
++            best=(int)i;
++            if (len==span) break;
++        }
++    }
++    return best;
++}
++static VkBufferView vs_take(uint64_t addr, VkDeviceSize n, VkFormat f,
++                             VkDeviceSize al, uint64_t fence) {
++    if (!g_vs_on || g_vs_wrap || !n || n > VS_MAX_RANGE || !al ||
++        al>VS_BYTES || (al & (al-1)) || !fence) return VK_NULL_HANDLE;
++    vs_arena *p = &g_vs[g_slot];
++    if (!vs_begin(p)) return VK_NULL_HANDLE;
++    if (!p->alignment) p->alignment=al;
++    if (p->alignment!=al) return VK_NULL_HANDLE;
++    vs_group *g = vs_group_for(p, n, f);
++    if (!g) { p->pressure=1; ++g_vs_noentry; return VK_NULL_HANDLE; }
++    if (g->epoch != g_tbc_sub) { g->epoch = g_tbc_sub; g->next = g->head; }
++    vs_entry *e;
++    int reused = !!g->next;
++    if (reused) {
++        e = &p->e[g->next - 1];
++        g->next = e->next;
++    } else {
++        if (p->count >= VS_ENTRIES) { p->pressure=1; ++g_vs_noentry; return VK_NULL_HANDLE; }
++        VkDeviceSize span=(n+al-1)/al*al;
++        int k=vs_gap(p,span);
++        if (k<0) { p->pressure=1; ++g_vs_nospace; return VK_NULL_HANDLE; }
++        VkDeviceSize off=p->free_span[k].off;
++        VkBufferViewCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO,
++            .buffer = p->buf, .format = f, .offset = off, .range = n};
++        VkBufferView v = VK_NULL_HANDLE;
++        if (vk.vkCreateBufferView(V.dev, &ci, NULL, &v) || !v) {
++            ++g_vs_viewfail; return VK_NULL_HANDLE;
++        }
++        p->free_span[k].off+=span;
++        p->free_span[k].len-=span;
++        if (!p->free_span[k].len) p->free_span[k]=p->free_span[--p->nf];
++        e = &p->e[p->count++];
++        *e = (vs_entry){.off=off,.span=span,.size=n,.view=v,.fmt=f,.next=g->head};
++        g->size=n; g->fmt=f; g->head=p->count;
++        p->used += span;
++        ++g_vs_create;
++    }
++    e->touched=p->cycle;
++    /* Preserve Host077: always recopy the data into this snapshot.
++     * Failed reads consume a reservation until the next submission. */
++    void *dst = p->ptr + e->off;
++    if (!vka_tex_gw_read(addr, n, dst) && !cpu_read(addr, dst, (size_t)n)) return VK_NULL_HANDLE;
++    if (fence > p->fence) p->fence = fence;
++    if (reused) ++g_vs_reuse;
++    return e->view;
++}
++
++
++static void tbc_reset(void) {
++    /* Each generation invalidates all old slots without clearing the metadata table
++       per submission. Wrap is handled explicitly. */
++    if (++g_tbc_sub == 0) { memset(g_tbc, 0, sizeof g_tbc); g_tbc_sub = 1; g_vs_wrap = 1; }
++    g_tbc_ways = VKA_ENV("DM_LUMOS_TBC_WAYS", 4) == 1 ? 1 : TBC_WAYS;
++    g_tbc_history_enable = VKA_ENV("DM_LUMOS_TBC_HISTORY_MEMO", 1) != 0;
++    g_tbc_lazy_map = VKA_ENV("DM_LUMOS_TBC_LAZY_MAP", 1) != 0;
++    g_vs_on = VKA_ENV("DM_LUMOS_VGPU_SNAP", 1) != 0;
++    g_tbc_open = g_tbc_ways != 1 && VKA_ENV("DM_LUMOS_TBC_OPEN", 1) != 0;
++}
++static tbc_ent *tbc_find(uint64_t addr, uint64_t n, VkFormat f, int *hit) {
++    if (g_tbc_open) {
++        /* Independent key mixing avoids fixed-set conflicts. All slots are
++         * generation-tagged. No deletion makes early exit at a stale slot
++         * safe, and eviction replaces only metadata, never the GPU view. */
++        uint64_t h = addr ^ (n * UINT64_C(0x9e3779b97f4a7c15)) ^
++                     ((uint64_t)(uint32_t)f * UINT64_C(0xbf58476d1ce4e5b9));
++        h ^= h >> 30; h *= UINT64_C(0xbf58476d1ce4e5b9);
++        h ^= h >> 27; h *= UINT64_C(0x94d049bb133111eb);
++        h ^= h >> 31;
++        unsigned index = (unsigned)h & (TBC_OPEN_ENTRIES - 1);
++        *hit = 0;
++        for (unsigned p = 0; p < TBC_OPEN_PROBES; ++p) {
++            tbc_ent *c = &g_tbc[(index + p) & (TBC_OPEN_ENTRIES - 1)];
++            if (!c->v || !vka_tbuf_copy_live(c->fence, g_tbc_sub)) return c;
++            if (c->addr == addr && c->n == n && c->f == f) {
++                *hit = tbc_history_valid(c);
++                return c;
++            }
++        }
++        /* Full bounded probe: replace one entry, keeping fence destruction. */
++        return &g_tbc[index];
++    }
++    uint32_t ch = (uint32_t)(((addr ^ (n << 20) ^ ((uint64_t)f << 44)) * 0x9e3779b97f4a7c15ull) >> 56);
++    tbc_ent *set = &g_tbc[ch * TBC_WAYS], *empty = NULL;
++    *hit = 0;
++    for (unsigned i = 0; i < g_tbc_ways; ++i) {
++        tbc_ent *c = &set[i];
++        if (!c->v || !vka_tbuf_copy_live(c->fence, g_tbc_sub)) {
++            if (!empty) empty = c;
++            continue;
++        }
++        if (c->addr == addr && c->n == n && c->f == f) {
++            /* Preserve the same predicate; reuse only a validated negative. */
++            *hit = tbc_history_valid(c);
++            return c;
++        }
++    }
++    if (empty) return empty;
++    unsigned i = g_tbc_next[ch]++ & (g_tbc_ways - 1);
++    return &set[i];  /* eviction only forgets metadata, never destroys a view */
++}
++static void tbc_install_note(const tbc_ent *c, uint64_t addr, uint64_t n, VkFormat f) {
++    if (!c->v || !vka_tbuf_copy_live(c->fence, g_tbc_sub)) return;
++    if (c->addr == addr && c->n == n && c->f == f) ++g_tbc_invalidated;
++    else ++g_tbc_evicted;
++}
+ static void tbv_destroy(void *v) { vk.vkDestroyBufferView(V.dev, (VkBufferView)(uintptr_t)v, NULL); }
+ // PEANUTS begin: a read-only texel buffer over a range a storage texel buffer's stores have written in work that is not done (DM_VK_TBUF_GW, live, default 1; vka_tbuf.h):
+ // not the CPU's copy, whose bytes are older than those stores. g_tbuf_disp: a dispatch's bindings are being resolved (vka_dispatch: no pass is open, a copy can be recorded);
+@@ -1521,9 +1853,12 @@
+         static _Atomic int nm; if (!(r->flags & VKA_RF_DYN) && atomic_fetch_add(&nm, 1) < 8) { char why[320]; vka_tex_id_desc(tid, why, sizeof why);
+             VRED("shader %016llx binding %u: texture ID %d is not a buffer texture this device can bind as a %s texel buffer: it reads as an empty one (%s)", (unsigned long long)sh->key, r->binding, tid, storage ? "storage" : "uniform", why); }
+         return VK_NULL_HANDLE; }
+-    VkBuffer b; VkDeviceSize o; uint64_t run = vka_addr_run(addr, bytes, &b, &o);
++    VkBuffer b = VK_NULL_HANDLE; VkDeviceSize o = 0; uint64_t run = 0;
++    int log = VKA_ENV("DM_VK_TBUF_LOG", 0);
++    int mapped = !g_tbc_lazy_map || log || storage || !bytes || bytes > VKTB_COPY_MAX;
++    if (mapped) run = vka_addr_run(addr, bytes, &b, &o);
+     uint32_t al = (uint32_t)V.props.limits.minTexelBufferOffsetAlignment; if (!al) al = 1;
+-    if (VKA_ENV("DM_VK_TBUF_LOG", 0)) {   // PEANUTS: DM_VK_TBUF_LOG=<lines> (diagnostic, live): each texel buffer binding as it is resolved: where, how large, its view format and texel size, in place or copied, its first words
++    if (log) {   // PEANUTS: DM_VK_TBUF_LOG=<lines> (diagnostic, live): each texel buffer binding as it is resolved: where, how large, its view format and texel size, in place or copied, its first words
+         static _Atomic int nl; if (atomic_fetch_add(&nl, 1) < VKA_ENV("DM_VK_TBUF_LOG", 0)) { uint32_t w[8] = {0}; float fl[8]; cpu_read(addr, w, bytes < 32 ? (size_t)bytes : 32); memcpy(fl, w, 32);
+             uint64_t vka_frame(void);
+             VLOG("tbuf: frame %llu shader %016llx binding %u texture ID %d at %#llx %llu bytes VkFormat %d texel %u %s offset %% %u = %u (run %llu): %08x %08x %08x %08x %08x %08x %08x %08x (%g %g %g %g %g %g %g %g)", (unsigned long long)vka_frame(),
+@@ -1533,7 +1868,12 @@
+     // PEANUTS begin: the choice (vka_tbuf.h): as before, except where a storage texel buffer's stores over the range are not done (gw): then in place, or for a dispatch
+     // through a copy the GPU makes here, after everything recorded so far (a full barrier before the first copy of the dispatch, one after the last: tbuf_gcopy_end)
+     int gw = !storage && bytes && bytes <= VKTB_COPY_MAX && VKA_ENV("DM_VK_TBUF_GW", 1) && vka_tex_gw_tbuf_pending(addr, bytes);
+-    int path = vka_tbuf_path(storage, bytes, run >= bytes, !(o % al), VKA_ENV("DM_VK_TBUF_COPY", 1) != 0, gw, !g_tbuf_disp);
++    int copy = VKA_ENV("DM_VK_TBUF_COPY", 1) != 0;
++    /* When the CPU snapshot is mandatory and no pending texel write can
++       override it, placement and alignment cannot affect the decision. */
++    int lazy = !mapped && copy && !gw;
++    if (!mapped && !lazy) { run = vka_addr_run(addr, bytes, &b, &o); mapped = 1; }
++    int path = lazy ? VKTB_CPU : vka_tbuf_path(storage, bytes, run >= bytes, !(o % al), copy, gw, !g_tbuf_disp);
+     if (gw) tbuf_gw_note(sh, r, addr, bytes, path, (uint32_t)(o % al), al);
+     if (gw && path == VKTB_PLACE && g_tbuf_disp) vka_disp_settle(g_cb);   // (a dispatch reading what a dispatch before it stored: the barrier the replay leaves pending after a dispatch is needed here, unless the game's own came since)
+     if (path == VKTB_GPU) {
+@@ -1556,20 +1896,37 @@
+         // binding was hundreds of MB of fresh scratch a frame (69,000 minor page faults), the replay's recording 72 ms a frame and the game at 13-14 fps after a spell; with
+         // DM_VK_TBUF_COPY=0 7.8 ms and 30 fps. The bytes are the CPU's at the first binding of the submission instead of at each binding: the GPU, which runs the
+         // submission after it is recorded, would have seen one state of them for all its draws on the console too
+-        uint64_t fence = vka_fence_last() + 1;
+-        uint32_t ch = (uint32_t)(((addr ^ (n << 20) ^ ((uint64_t)f << 44)) * 0x9e3779b97f4a7c15ull) >> 58);
+-        tbc_ent *c = &g_tbc[ch];
+-        if (c->v && vka_tbuf_copy_live(c->fence, g_tbc_sub) /* PEANUTS: was c->fence == fence */ && c->addr == addr && c->n == n && c->f == f && !vka_tex_gw_since(addr, n, c->seq)) { g_tbc_hits++; return c->v; }
++        uint64_t fence = lazy ? 0 : vka_fence_last() + 1;
++        int hit;
++        tbc_ent *c = tbc_find(addr, n, f, &hit);
++        if (hit) { if (lazy) ++g_tbc_lazy_skips; g_tbc_hits++; return c->v; }
++        if (lazy) fence = vka_fence_last() + 1;
+         uint64_t seq = vka_tex_gw_seq();
+         // (its bytes as the GPU will have them at this point of the submission: guest memory with the buffer copies, fills and inline updates recorded so far, vka_tex_gw_read.
+         // Unreal Engine fills its particle buffers with buffer copies from a staging buffer: read as the CPU has them at recording, they were the frame before's or what the
+         // memory held last, and Octopath Traveler 0's boost level 3 particles drew from garbage)
++        /* Native virtual GPU storage: never use this for an opaque pending
++           texel writer, and never change the cached submission snapshot. */
++        if (!gw && g_vs_on && !g_vs_wrap && n <= VS_MAX_RANGE) {
++            VkBufferView fast = vs_take(addr, n, f, al > 16 ? al : 16, fence);
++            if (fast) {
++                tbc_install_note(c, addr, n, f);
++                *c = (tbc_ent){.addr=addr, .n=n, .fence=g_tbc_sub, .seq=seq, .f=f, .v=fast};
++                g_tbc_copies++; g_tbc_bytes += n;
++                if (lazy) ++g_tbc_lazy_skips;
++                return fast;
++            }
++            ++g_vs_fallback;
++        }
+         if (vka_scratch(n, al > 16 ? al : 16, &sp) && (vka_tex_gw_read(addr, n, sp.ptr) || cpu_read(addr, sp.ptr, (size_t)n))) {
+             VkBufferViewCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO, .buffer = sp.buf, .format = f, .offset = sp.off, .range = n};
+             VkBufferView v = VK_NULL_HANDLE;
+-            if (!vk.vkCreateBufferView(V.dev, &ci, NULL, &v)) { vka_after(fence, tbv_destroy, (void *)(uintptr_t)v); *c = (tbc_ent){addr, n, g_tbc_sub, seq, f, v}; g_tbc_copies++; g_tbc_bytes += n; return v; }   // PEANUTS: kept for the submission (g_tbc)
+-        }
+-    }
++            if (!vk.vkCreateBufferView(V.dev, &ci, NULL, &v)) { vka_after(fence, tbv_destroy, (void *)(uintptr_t)v); tbc_install_note(c, addr, n, f); *c = (tbc_ent){.addr=addr, .n=n, .fence=g_tbc_sub, .seq=seq, .f=f, .v=v}; g_tbc_copies++; g_tbc_bytes += n; if (lazy) ++g_tbc_lazy_skips; return v; }   // PEANUTS: kept for the submission (g_tbc)
++        }
++    }
++    /* Snapshot construction failed: resolve the actual placed range
++       before using the unmodified in-place / null fallback. */
++    if (!mapped) run = vka_addr_run(addr, bytes, &b, &o);
+     if (run < bytes || (o % al)) {
+         static _Atomic int nm; if (atomic_fetch_add(&nm, 1) < 8) VRED("shader %016llx binding %u: the buffer texture at %#llx (%llu bytes) is %s: it reads as an empty texel buffer", (unsigned long long)sh->key, r->binding,
+             (unsigned long long)addr, (unsigned long long)bytes, run < bytes ? "not in placed guest memory" : "not aligned to the device's texel buffer offset");
+@@ -1735,27 +2092,43 @@
+ // them (as half floats, as normalized bytes; an R32 float view may flush denormal or NaN patterns). So the draw's pipeline takes the stage's module with those bindings
+ // retyped (vka_shader_tex_module, vka_pso.c pstate_fill) and their records ask for views of the integer class. From the walk (walk_all, just before); a stage whose module
+ // the rewrite refuses keeps the class twins. DM_VK_TEX_RETYPE=0 (live): never, as before
+-static void tex_masks(vka_shader *const sh[VKA_NSTAGE], uint64_t tu[5], uint64_t ts[5]) {
++static void tex_masks(vka_shader *const sh[VKA_NSTAGE], vka_gkey *key) {
++    uint64_t *tu = key->tex_u, *ts = key->tex_s;
+     if (!VKA_ENV("DM_VK_TEX_RETYPE", 1)) return;
+     static const int st_of[] = {0, 1, 2, 3, 4, 6, 7};
+     for (size_t j = 0; j < sizeof st_of / sizeof *st_of; j++) {
+         int st = st_of[j]; vka_shader *s = sh[st]; if (!s) continue;
+         int rg = vka_shader_tex_range(s); if (rg < 0 || rg >= 5) continue;
+         vka_res *r = g_wk.r[st]; uint64_t um = 0, sm = 0, fm = 0, lo = (uint64_t)rg * DMSH_VK_STAGE_BINDINGS;
++        uint64_t eu = 0, es = 0, ef = 0;
+         for (int i = 0; i < g_wk.n[st]; i++) {
+             if ((r[i].what != VKA_R_TEX && r[i].what != VKA_R_IMG && r[i].what != VKA_R_TBUF) || !r[i].tid || (r[i].dim & (DMSH_VK_DIM_SINT | DMSH_VK_DIM_UINT))) continue;   // PEANUTS: texel buffers too (tbuf_view reads them in the class the module declares)
+             if (r[i].desc != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && r[i].desc != VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE && r[i].desc != VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                 && r[i].desc != VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER && r[i].desc != VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER) continue;
++            if (rg == DMSH_VK_STAGE_FS && r[i].binding >= 320 && r[i].binding < 328) {
++                uint64_t bit = 1ull << (r[i].binding - 320);
++                int c = vka_tex_id_class_rec(r[i].tid);
++                if (r[i].elem) ef |= bit;
++                if (c == 1) eu |= bit; else if (c == 2) es |= bit; else ef |= bit;
++                continue;
++            }
+             if (r[i].binding < lo || r[i].binding >= lo + 64) continue;
+             int c = vka_tex_id_class_rec(r[i].tid); uint64_t bit = 1ull << (r[i].binding - lo);
+             if (r[i].elem) fm |= bit;   // (an array binding keeps its float type)
+             if (c == 1) um |= bit; else if (c == 2) sm |= bit; else fm |= bit;
+         }
+         uint64_t mixed = (um & sm) | ((um | sm) & fm); um &= ~mixed; sm &= ~mixed;
+-        if (!(um | sm)) continue;
+-        vka_texmod_key tk = {DMSH_VK_MOD_BASE, 0, 0, 0, 0, -1, um, sm};   // (the rewrite's check on the base module; the pipeline's own module is made in pstate_fill)
++        uint64_t emixed = (eu & es) | ((eu | es) & ef); eu &= ~emixed; es &= ~emixed;
++        if (!(um | sm | eu | es)) continue;
++        vka_texmod_key tk = {DMSH_VK_MOD_BASE, 0, 0, 0, 0, -1, um, sm, eu, es};   // (the rewrite's check on the base module; the pipeline's own module is made in pstate_fill)
+         if (!vka_shader_tex_module(s, &tk)) continue;
+         tu[rg] |= um; ts[rg] |= sm;
++        if (rg == DMSH_VK_STAGE_FS) {
++            key->lumos_extra_u |= (uint8_t)eu; key->lumos_extra_s |= (uint8_t)es;
++            for (int i = 0; i < g_wk.n[st]; i++) if ((r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG || r[i].what == VKA_R_TBUF)
++                    && r[i].binding >= 320 && r[i].binding < 328 && ((eu | es) >> (r[i].binding - 320) & 1))
++                r[i].dim |= eu >> (r[i].binding - 320) & 1 ? DMSH_VK_DIM_UINT : DMSH_VK_DIM_SINT;
++        }
+         for (int i = 0; i < g_wk.n[st]; i++) if ((r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG || r[i].what == VKA_R_TBUF) && r[i].binding >= lo && r[i].binding < lo + 64 && ((um | sm) >> (r[i].binding - lo) & 1))   // PEANUTS: + texel buffers
+             r[i].dim |= um >> (r[i].binding - lo) & 1 ? DMSH_VK_DIM_UINT : DMSH_VK_DIM_SINT;
+     }
+@@ -2793,7 +3166,7 @@
+     vka_gkey k; memset(&k, 0, V.vin_dyn ? offsetof(vka_gkey, va) : sizeof k);   // (va, vb: only without vertex input dynamic state, vin_build; the pipeline lookup reads no further then)   // PEANUTS: buffer-texture classes resolved before make_images
+     // A retyped integer buffer texture must be prepared and bound with the same dimension key.
+     // Choosing its class after make_images can bind a stale CPU image instead of the compute pass's GPU-written rows.
+-    tex_masks(sh, k.tex_u, k.tex_s);
++    tex_masks(sh, &k);
+     vktb_memo_reset(&g_tig);   // PEANUTS: this draw's answers (tbuf_img_gpu)
+     if (make_images(d, sh, 1)) { vka_rp_end(); make_images(d, sh, 0); }
+     if (vka_rs_on()) rs_fetch_fix(sh, d);   // PEANUTS: DM_RES_SCALE: a shader that fetches by pixel sees its 2D textures at one scale
+@@ -2825,7 +3198,7 @@
+     d->b.samples = R.samples;
+     k.ncolor = (uint8_t)R.ncolor; k.samples = (uint8_t)R.samples; k.dfmt = R.df; k.sfmt = R.sf;   // PEANUTS: buffer-texture classes resolved before make_images (k and tex_masks moved above)
+     if (g_fs_sub) { int rg = vka_shader_tex_range(g_fs_sub);   // a texture retype starts from the library's module, not the moved inputs: not drawn (the colour draw then tests LEQUAL)
+-                    if (rg >= 0 && rg < 5 && (k.tex_u[rg] | k.tex_s[rg])) { VRED_ONCE("mesh_prepass_cut: the prepass's pixel shader %016llx reads integer textures: its depth not drawn", (unsigned long long)g_fs_sub->key); return; } }
++                    if (rg >= 0 && rg < 5 && (k.tex_u[rg] | k.tex_s[rg] | (rg == DMSH_VK_STAGE_FS ? (k.lumos_extra_u | k.lumos_extra_s) : 0))) { VRED_ONCE("mesh_prepass_cut: the prepass's pixel shader %016llx reads integer textures: its depth not drawn", (unsigned long long)g_fs_sub->key); return; } }
+     k.topo = mesh ? 0 : (uint8_t)topo_class(topo);
+     k.patch_cp = topo == VK_PRIMITIVE_TOPOLOGY_PATCH_LIST ? (uint8_t)d->patch : 0;   // PEANUTS(upstream-candidate): the pipeline's patchControlPoints
+     k.poly_mode = (uint8_t)(d->poly.mode == NVN_POLYGON_MODE_LINE && V.fill_lines ? VK_POLYGON_MODE_LINE : d->poly.mode == NVN_POLYGON_MODE_POINT && V.fill_lines ? VK_POLYGON_MODE_POINT : VK_POLYGON_MODE_FILL);
+--- a/dm/gfx/vk_android/vka_gkey.h
++++ b/dm/gfx/vk_android/vka_gkey.h
+@@ -8,7 +8,7 @@
+     uint32_t cfmt[8], dfmt, sfmt;     // attachment formats (VK_FORMAT_UNDEFINED = none)
+     uint8_t ncolor, samples, topo, poly_mode, depth_clamp, a2c, logic_en, logic_op, gl_depth, fs_variant, alpha_func, gs_fx;   // fs_variant: DMSH_VK_MOD_*; alpha_func: NVN_ALPHA_FUNC_* or 0; gs_fx: 1 = the geometry module with the claim (vka_shader_gs_module)
+     uint32_t vin_u, vin_s;            // float vertex inputs fed UINT / SINT formats: retyped in the vertex module (vka_spvpatch.c), by location
+-    uint8_t patch_cp, pad_tess[3];    // PEANUTS(upstream-candidate): a patch-list pipeline's control points (0 otherwise), in what was padding before tex_u: no offset moves
++    uint8_t patch_cp; union { uint8_t pad_tess[3]; struct { uint8_t lumos_extra_u, lumos_extra_s, lumos_reserved; }; }; // keep the legacy cache layout and fingerprint
+     uint64_t tex_u[5], tex_s[5];      // float textures and images bound to UINT / SINT texture views: retyped in their stage's module (vka_shader_tex_module), by binding range
+                                       // (DMSH_VK_STAGE_BINDINGS each: vertex or mesh, tess control or task, tess evaluation, geometry, fragment) and binding in it
+     struct { uint8_t en, src, dst, op, srca, dsta, opa, mask; } att[8];
+--- a/dm/gfx/vk_android/vka_pso.c
++++ b/dm/gfx/vk_android/vka_pso.c
+@@ -455,11 +455,13 @@
+         if (frz) mod = frz;
+         // Float textures and images bound to integer texture views (vka_draw.c tex_masks): the module above with them retyped (vka_shader_tex_module); not with the geometry claim
+         int rg = vka_shader_tex_range(s);
+-        if (rg >= 0 && rg < 5 && (k->tex_u[rg] | k->tex_s[rg])) {
++        uint64_t eu = rg == DMSH_VK_STAGE_FS ? k->lumos_extra_u : 0, es = rg == DMSH_VK_STAGE_FS ? k->lumos_extra_s : 0;
++        if (rg >= 0 && rg < 5 && (k->tex_u[rg] | k->tex_s[rg] | eu | es)) {
+             vka_texmod_key tk = {fs ? (k->fs_variant == VKA_FS_RETYPE ? DMSH_VK_MOD_BASE : k->fs_variant) : DMSH_VK_MOD_BASE, order[i] == 0 ? k->vin_u : 0, order[i] == 0 ? k->vin_s : 0,
+-                                 fu, fsm, frz ? gl : -1, k->tex_u[rg], k->tex_s[rg]};
++                                 fu, fsm, frz ? gl : -1, k->tex_u[rg], k->tex_s[rg], eu, es};
+             VkShaderModule t = order[i] == 2 && k->gs_fx ? VK_NULL_HANDLE : vka_shader_tex_module(s, &tk);
+             if (t) mod = t;
++            else if (eu | es) { VRED_ONCE("LUMOS: overflow texture retype refused; pipeline not created"); return 0; }
+             else VRED_ONCE("%016llx: a stage module with its textures retyped was not made: its integer texture views are read as floats", (unsigned long long)s->key);
+         }
+         // A pixel module that reports its pool reads was given early depth tests where they give the late ones' result; alpha to coverage, or its alpha test on, takes the
+@@ -1074,6 +1076,10 @@
+ }
+ // A pipeline the frame path made: into the list unless it is there. sh: the record's five slots (vertex: sh[0..4]; mesh: mesh, fragment, task; compute: the shader)
+ static void pw_note(int kind, vka_shader *const sh[5], const void *kb, uint32_t klen) {
++    if ((kind == VKA_PW_GFX || kind == VKA_PW_MESH) && klen >= sizeof(vka_gkey)) {
++        const uint8_t *bytes = (const uint8_t *)kb;
++        if (bytes[__builtin_offsetof(vka_gkey, lumos_extra_u)] || bytes[__builtin_offsetof(vka_gkey, lumos_extra_s)]) return;
++    }
+     if (!g_pw_path[0]) return;
+     pwrec r; memset(&r, 0, sizeof r); r.kind = (uint8_t)kind; r.klen = klen;
+     for (int i = 0; i < 5; i++) {   // an instanced variant: its base key and its binding, so the next run makes it ahead too (its pipeline was a frame-path hitch every run)
+@@ -1856,6 +1862,7 @@
+ // outputs retyped by the targets' formats, a geometry claim)
+ static void pf_learn_draw(vka_shader *const sh[VKA_NSTAGE], const vka_gkey *k) {
+     if (k->fs_variant >= VKA_FS_RETYPE || k->gs_fx) return;
++    if (k->lumos_extra_u | k->lumos_extra_s) return;
+     for (int i = 0; i < 5; i++) if (k->tex_u[i] | k->tex_s[i]) return;
+     prec r; memset(&r, 0, sizeof r);
+     for (int st = 0; st < VKA_NSTAGE; st++) if (sh[st]) { if (r.n == 6) return; uint64_t kk = sh[st]->key; for (int b = 0; b < 8; b++) r.md[r.n][b] = (uint8_t)(kk >> (56 - 8 * b)); r.n++; }
+--- a/dm/gfx/vk_android/vka_shader.c
++++ b/dm/gfx/vk_android/vka_shader.c
+@@ -773,6 +773,7 @@
+ VkShaderModule vka_shader_tex_module(vka_shader *s, const vka_texmod_key *key) {
+     vka_texmod_key k; memset(&k, 0, sizeof k); k.variant = key->variant; k.vin_u = key->vin_u; k.vin_s = key->vin_s; k.fout_u = key->fout_u; k.fout_s = key->fout_s;
+     k.frz = key->frz; k.tex_u = key->tex_u; k.tex_s = key->tex_s;
++    k.lumos_extra_u = key->lumos_extra_u; k.lumos_extra_s = key->lumos_extra_s;
+     pthread_mutex_lock(&g_mu);
+     for (struct vka_texmod *v = s->tex; v; v = v->next) if (!memcmp(&v->k, &k, sizeof k)) { VkShaderModule m = v->mod; pthread_mutex_unlock(&g_mu); return m; }
+     pthread_mutex_unlock(&g_mu);
+@@ -785,7 +786,15 @@
+     if (w && (k.vin_u | k.vin_s)) { o = vka_spv_vin_retype(w, nb / 4, k.vin_u, k.vin_s, &on, err, sizeof err); free(w); w = o; nb = on * 4; }
+     if (w && (k.fout_u | k.fout_s)) { o = vka_spv_fout_retype(w, nb / 4, k.fout_u, k.fout_s, &on, err, sizeof err); free(w); w = o; nb = on * 4; }
+     if (w && k.frz >= 0) { o = vka_spv_spec_freeze(w, nb / 4, DMSH_VK_SPEC_GL_DEPTH, (uint32_t)k.frz, &on); if (o) { free(w); w = o; nb = on * 4; } }
+-    o = w ? vka_spv_img_retype(w, nb / 4, (uint32_t)vka_shader_tex_range(s) * DMSH_VK_STAGE_BINDINGS, k.tex_u, k.tex_s, &on, err, sizeof err) : NULL;
++    if (k.lumos_extra_u | k.lumos_extra_s) {
++        if (w && (k.tex_u | k.tex_s)) {
++            o = vka_spv_img_retype(w, nb / 4, (uint32_t)vka_shader_tex_range(s) * DMSH_VK_STAGE_BINDINGS, k.tex_u, k.tex_s, &on, err, sizeof err);
++            free(w); w = o; nb = on * 4;
++        }
++        o = w && s->e->stage == DMSH_VK_STAGE_FS ? vka_spv_img_retype(w, nb / 4, 320, k.lumos_extra_u, k.lumos_extra_s, &on, err, sizeof err) : NULL;
++    } else {
++        o = w ? vka_spv_img_retype(w, nb / 4, (uint32_t)vka_shader_tex_range(s) * DMSH_VK_STAGE_BINDINGS, k.tex_u, k.tex_s, &on, err, sizeof err) : NULL;
++    }
+     if (o) { VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = on * 4, .pCode = o};
+              VkResult r = vk.vkCreateShaderModule(V.dev, &ci, NULL, &mod); if (r) { snprintf(err, sizeof err, "vkCreateShaderModule %d", r); mod = VK_NULL_HANDLE; } }
+     free(w); free(o);
+--- a/dm/host/loader.c
++++ b/dm/host/loader.c
+@@ -129,64 +129,21 @@
+     return major;
+ }
+ 
+-// Whether the sdk module was built for the Switch 2 ("Ounce"): its file system access log line names the build spec ("FS_ACCESS: { sdk_version: 20.5.19, spec: Ounce }";
+-// Switch 1 SDKs say "spec: NX"). The Switch 2's NVN (NVN2) reports another API version (hle_nvn.c nvn_api)
+-int dm_sdk_ounce(void) {
+-    static int ounce = -1;
+-    if (ounce >= 0) return ounce;
+-    ounce = 0;
+-    for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "sdk")) {
+-        const char *b = (const char *)g_mod[i].base + g_mod[i].ro_off, *e = (const char *)g_mod[i].base + g_mod[i].key_page_off;
+-        if (memmem(b, (size_t)(e - b), "spec: Ounce", 11)) ounce = 1;
+-    }
+-    if (ounce) LOG("sdk: built for the Switch 2 (spec: Ounce)");
+-    return ounce;
+-}
+-
+-// The constants NVN2's own nvnDeviceGetInteger answers: the driver is compiled into the game's sdk, and its API and GPU code versions move with the SDK (20.5.19: API 231.30, GPU code minor 17;
+-// 21.4.4: 231.39 and 20). Games check them: Splatoon Raiders requires minor >= 39 and otherwise creates no graphics system (main+0x31b86b0). The driver's switch over the items loads w0 with the
+-// major first, then jumps through a byte table: mov w0, #231 / adr / adrp + add (the table) / ldrb / add, lsl #2 / br, with cmp wN, #<last item> before it. A case that is a constant is mov w0, #v; b.
+-// Returns 1 with *out set when item has such a case; 0 for a case that reads something else (most items go through the driver's table lookup or read the GPU's description), or no such switch
+-// The switch is found once (pthread_once: several guest threads ask for device items at once, and a reader seeing found set before table and cases would read through null)
+-static const uint8_t *g_nvn2_table; static const uint32_t *g_nvn2_cases; static unsigned g_nvn2_last; static int g_nvn2_found;
+-static pthread_once_t g_nvn2_once = PTHREAD_ONCE_INIT;
+-static void nvn2_find_switch(void) {
+-    const uint8_t *table = NULL; const uint32_t *cases = NULL; unsigned last = 0; int found = 0;
+-    {
+-        for (int i = 0; i < g_nmod && !found; i++) if (!strcmp(g_mod[i].name, "sdk")) {
+-            const uint32_t *t = (const uint32_t *)g_mod[i].base; size_t n = g_mod[i].ro_off / 4;
+-            for (size_t p = 8; p + 9 < n && !found; p++) if (t[p] == 0x52801CE0) {   // mov w0, #231
+-                const uint8_t *tb = NULL; const uint32_t *adr = NULL; int lim = -1, ldrb = 0, br = 0;
+-                for (size_t q = p - 8; q <= p + 8; q++) {
+-                    uint32_t w = t[q];
+-                    if ((w & 0xFFC0001F) == 0x7100001F) lim = (w >> 10) & 0xFFF;   // cmp wN, #imm
+-                    else if ((w & 0x9F000000) == 0x90000000 && (t[q + 1] & 0xFFC00000) == 0x91000000) {   // adrp + add
+-                        int64_t pg = (int64_t)(((w >> 3) & 0x1FFFFC) | ((w >> 29) & 3)); if (pg & 0x100000) pg -= 0x200000;
+-                        tb = (const uint8_t *)(((uintptr_t)&t[q] & ~(uintptr_t)0xFFF) + (uintptr_t)(pg * 4096) + ((t[q + 1] >> 10) & 0xFFF));
+-                    } else if ((w & 0x9F000000) == 0x10000000) {   // adr
+-                        int64_t off = (int64_t)(((w >> 3) & 0x1FFFFC) | ((w >> 29) & 3)); if (off & 0x100000) off -= 0x200000;
+-                        adr = (const uint32_t *)((const char *)&t[q] + off);
+-                    } else if ((w & 0xFFE0FC00) == 0x38606800) ldrb = 1;   // ldrb wK, [xT, xI]
+-                    else if ((w & 0xFFFFFC1F) == 0xD61F0000) br = 1;       // br
+-                }
+-                if (!tb || !adr || lim <= 1 || !ldrb || !br) continue;
+-                const char *ro = (const char *)g_mod[i].base + g_mod[i].ro_off, *ro_end = (const char *)g_mod[i].base + g_mod[i].key_page_off;
+-                if ((const char *)tb < ro || (const char *)tb + lim >= ro_end) continue;
+-                table = tb; cases = adr; last = (unsigned)lim; found = 1;
+-            }
+-        }
+-        if (dm_sdk_ounce() && !found) LOG("[RED] sdk: NVN2's nvnDeviceGetInteger switch not found; the device answers the newest versions known");
+-    }
+-    g_nvn2_table = table; g_nvn2_cases = cases; g_nvn2_last = last; g_nvn2_found = found;
+-}
+-int dm_sdk_nvn2_item(unsigned item, int *out) {
+-    pthread_once(&g_nvn2_once, nvn2_find_switch);
+-    if (!g_nvn2_found || item > g_nvn2_last) return 0;
+-    const uint32_t *c = g_nvn2_cases + g_nvn2_table[item];
+-    if ((c[0] & 0xFFE0001F) != 0x52800000 || (c[1] & 0xFC000000) != 0x14000000) return 0;   // mov w0, #imm16; b
+-    *out = (int)((c[0] >> 5) & 0xFFFF);
+-    return 1;
+-}
++/* Lumos Host078: do not launch an SDK explicitly built for Ounce.
++ * Check freshly mapped modules before relocation or user execution, rather
++ * than trusting the cached SDK identity or pretending Ounce is NX. */
++static int lumos_sdk_is_switch2(void) {
++    for (int i = 0; i < g_nmod; ++i) {
++        if (strcmp(g_mod[i].name, "sdk")) continue;
++        const char *b = (const char *)g_mod[i].base + g_mod[i].ro_off;
++        const char *e = (const char *)g_mod[i].base + g_mod[i].key_page_off;
++        if (e >= b && memmem(b, (size_t)(e - b), "spec: Ounce", 11)) return 1;
++    }
++    return 0;
++}
++/* Old compatibility symbols remain for other host modules. */
++int dm_sdk_ounce(void) { return 0; }
++int dm_sdk_nvn2_item(unsigned item, int *out) { (void)item; (void)out; return 0; }
+ 
+ // Cross-module symbol resolution: first look for a definition in the loaded modules, and only if not found hand over to HLE / stubs
+ static uint64_t resolve_sym(module_t *m, const char *name) {
+@@ -1201,6 +1158,8 @@
+         LOG("%s: base %p size %#zx", names[i], m->base, m->size);
+         m->loaded = 1; g_loaded[g_nloaded++] = m; g_nmod++;
+     }
++    if (lumos_sdk_is_switch2()) die("Lumos: somente Nintendo Switch original (SDK Ounce nao suportado)");
++    LOG("Lumos Host078: perfil Switch original / NX; NVN2 desativado");
+     xmod_apply_all(mdir, 0);   // PEANUTS: a code mod's branches between modules (see xmod_apply)
+     force_init();
+     t = now_ns(); for (int i = 0; i < g_nmod; i++) relocate(&g_mod[i]); tr = now_ns() - t;
