@@ -2,6 +2,18 @@
 
 Projeto experimental para Android ARM64.
 
+## Project Lumos Public 1.1.1 — APK experimental
+
+**[Baixar o APK e SHA256SUMS (GitHub Actions)](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53251056702/artifacts/18446683008)** (ZIP, requer login no GitHub; artefato válido por 90 dias).
+
+- APK: `Project-Lumos-Public-1.1.1.apk`, versão interna `1.1.1-public.1`, pacote separado `org.projectlumos.publicedition`.
+- Tamanho: 109964730 bytes; SHA-256: `3baef952af18c0d89dd336fb34b9fcba781cb63f98b1b00ef1f298014ff840fc`.
+- [Compilação aprovada](https://github.com/wolf15-maker/Project-Lumos/actions/runs/53251056702): testes sintéticos do núcleo, importação, ABI/dependências, assinatura APK v3, alinhamento, verificação ZIP e do manifesto.
+- [Código-fonte exato do APK](https://github.com/wolf15-maker/Project-Lumos/tree/aafe693df54e94fb52abcf72308e890d276cb4b4) e [documentação do launcher](public-launcher/README.md).
+- Núcleo genérico, modo portátil de 720p, controles, importação de pacotes locais preparados e teste Vulkan. Nenhum jogo, perfil privado, driver de terceiros, save ou chave particular incluído.
+- Prévia com assinatura temporária de desenvolvimento; não substitui o APK privado. Compatibilidade em jogos e estabilidade/FPS no dispositivo não validados. Não importa NSP automaticamente.
+- A publicação permanente em Releases retornou HTTP 403 (permissão do GitHub Actions); o artefato verificado permanece disponível no link acima.
+
 ## Project Lumos 1.1.1 — candidato de atualização
 
 - Arquivo: `Project-Lumos-1.1.1.apk`
