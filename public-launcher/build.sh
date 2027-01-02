@@ -39,7 +39,7 @@ for p in root.glob("*.so"):
  assert "RUNPATH" not in d and "RPATH" not in d, p
 print("NATIVE_ABI_AND_DEPS_PASS")
 PY
-find "$here/java" -type f -name '*.java' -print0 | xargs -0 javac -source 8 -target 8 -encoding UTF-8 -bootclasspath "$jar" -d "$out/classes"
+find "$here/java" -type f -name '*.java' -print0 | xargs -0 javac --release 8 -encoding UTF-8 -classpath "$jar" -d "$out/classes"
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$bt/d8" --lib "$jar" --min-api 33 --output "$out/dex" "$out/classes.jar"
 cp "$out/dex/classes.dex" "$out/payload/"
